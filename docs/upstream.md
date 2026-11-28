@@ -100,7 +100,9 @@ the tracking issue until each lands.
    - `git subtree split --prefix=openwrt-feed/usrmanage` and
      `git subtree split --prefix=openwrt-feed/luci-app-usrmanage` onto
      temporary branches (hard-code both prefixes; do not split the repo root)
-   - Luci: rewrite `include ../../luci.mk`, drop feed-wiring Makefile header
+   - Luci: rewrite today’s
+     `include $(TOPDIR)/feeds/luci/luci.mk` to `include ../../luci.mk`;
+     drop the feed-wiring Makefile header comment block
    - Luci: drop `po/de` (first luci PR is `.pot` only; keep `.po` here for the binary feed)
    - Luci: **keep** `usrmanage.css` (view loads it)
    - Rewrite monorepo-only paths in comments (e.g. `openwrt-feed/...` in
@@ -144,17 +146,21 @@ The scan is a **parity check**, not a rewrite. The cut should ship a
 luci-shaped `.pot` with `#:` refs under `applications/luci-app-usrmanage/...`.
 Do **not** copy a luci-shaped `.pot` back into this monorepo.
 
-**Monorepo POT refs today** are package-relative (`#: htdocs/...`,
-`#: root/...`), not `openwrt-feed/...`. Phase 1 may either keep that shape and
-rewrite refs in the cut, or adopt fwlive-style `openwrt-feed/...` refs plus a
-normalizer — pick one and document it in the cut script.
+**Monorepo POT refs today** are package-relative `#: htdocs/...` only (no
+`#: root/...` yet), not `openwrt-feed/...`. Phase 1 may either keep that shape
+and rewrite refs in the cut, or adopt fwlive-style `openwrt-feed/...` refs plus
+a normalizer — pick one and document it in the cut script.
 
-**Upstream POT bar** (first luci PR): JS `_()` strings **and** menu titles
-(`User Management`, `Device health` from `menu.d`) **and** ACL `description`
-fields. **Today’s** `po/templates/luci-app-usrmanage.pot` has JS strings
-(including view `_('User Management')` / `_('Device health')`) but does **not**
-yet carry `menu.d` / ACL `#:` refs the way luci `i18n-scan.pl` emits for peer
-apps. Phase 1 must extend POT generation before claiming scan parity.
+**Upstream POT bar** (first luci PR / i18n-scan parity): JS `_()` strings
+**and** `#:` refs from `menu.d/*.json` **and** ACL `description` strings from
+`root/usr/share/rpcd/acl.d/luci-app-usrmanage.json` (four descriptions today:
+session, health, diagnostic-rpc, app). **Today’s**
+`po/templates/luci-app-usrmanage.pot` already has the two menu title *msgids*
+via view `_('User Management')` / `_('Device health')`, but does **not** yet
+emit `menu.d` or ACL `#:` refs the way luci `i18n-scan.pl` does for peer apps —
+so a naive `diff` against the scanner will fail until Phase 1 extends POT
+generation. Parity is about **refs + ACL strings**, not merely those two
+title msgids.
 
 Same commit in luci: package tree + refreshed `.pot`.
 
@@ -306,8 +312,9 @@ CodeRabbit or an OpenWrt reviewer shows a nack.
       deploy-specific hooks ship in core packages
 - [ ] README distinguishes UNIX users vs `luci-app-acl` web logins
 - [ ] Document intentional `%wheel` full-sudo boundary (PR body + threat model)
-- [ ] Luci `po/templates` present (incl. menu.d + ACL descriptions); ShellCheck
-      clean; ash-safe
+- [ ] Luci `po/templates` exists today; **Phase 1:** menu.d + ACL `#:` refs and
+      ACL description strings complete (see [Luci-shaped copy + POT](#luci-shaped-copy--pot))
+- [ ] ShellCheck clean; ash-safe
 - [ ] Cut scripts green; i18n-scan parity; packages `test-version.sh` or `--version`
 - [ ] Host smoke + lab qemu smoke as needed
 - [ ] Security notes + threat model linked from package description / PR body
