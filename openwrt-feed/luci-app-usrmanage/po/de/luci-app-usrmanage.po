@@ -7,393 +7,630 @@ msgstr ""
 "Language: de\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
-msgid "Action"
-msgstr ""
-
-msgid "Actions"
-msgstr ""
-
-msgid "Actor"
-msgstr ""
-
-msgid "Add"
-msgstr ""
-
-msgid "Add user"
-msgstr ""
-
-msgid "Admin role grants wheel + sudo (full root after password). Audit log is operational (local + syslog), not compliance-grade evidence."
-msgstr ""
-
-msgid "Apply"
-msgstr ""
-
-msgid "At least %d characters"
-msgstr ""
-
-msgid "Audit log"
-msgstr ""
-
-msgid "Cancel"
-msgstr ""
-
-msgid "Change"
-msgstr ""
-
-msgid "Change password: %s"
-msgstr ""
-
-msgid "Configure"
-msgstr ""
-
-msgid "Confirm"
-msgstr ""
-
-msgid "Confirmation matches"
-msgstr ""
-
-msgid "Contains a digit"
-msgstr ""
-
-msgid "Contains a lowercase letter"
-msgstr ""
-
-msgid "Contains a special character"
-msgstr ""
-
-msgid "Contains an uppercase letter"
-msgstr ""
-
-msgid "Custom"
-msgstr ""
-
-msgid "Defaults match OpenWrt. Choose a stricter preset or adjust toggles, then Save."
-msgstr ""
-
-msgid "Different from username"
-msgstr ""
-
-msgid "Failed to save policy"
-msgstr ""
-
-msgid "Failed: %s"
-msgstr ""
-
-msgid "Locks the account, terminates sessions, then deletes the account. Home is kept unless purge is selected."
-msgstr ""
-
-msgid "Manage local UNIX/SSH accounts on this device. LuCI web logins are configured separately (Administration / ACL)."
-msgstr ""
-
-msgid "Managed"
-msgstr ""
-
-msgid "Minimum length"
-msgstr ""
-
-msgid "No audit events yet."
-msgstr ""
-
-msgid "No managed users yet."
-msgstr ""
-
-msgid "OpenWrt (default)"
-msgstr ""
-
-msgid "Password"
-msgstr ""
-
-msgid "Password does not meet the current policy"
-msgstr ""
-
-msgid "Password policy saved"
-msgstr ""
-
-msgid "Password policy: %s"
-msgstr ""
-
-msgid "Password updated"
-msgstr ""
-
-msgid "Preset"
-msgstr ""
-
-msgid "Purge home directory"
-msgstr ""
-
-msgid "Refresh"
-msgstr ""
-
-msgid "Reason"
-msgstr ""
-
-msgid "Reject password equal to username"
-msgstr ""
-
-msgid "Remove"
-msgstr ""
-
-msgid "Remove user: %s"
-msgstr ""
-
-msgid "Request failed"
-msgstr ""
-
-msgid "Result"
-msgstr ""
-
-msgid "Require digit"
-msgstr ""
-
-msgid "Require lowercase"
-msgstr ""
-
-msgid "Require special character"
-msgstr ""
-
-msgid "Require uppercase"
-msgstr ""
-
-msgid "Role"
-msgstr ""
-
-msgid "Save"
-msgstr ""
-
-msgid "Set role"
-msgstr ""
-
-msgid "Set role: %s"
-msgstr ""
-
-msgid "Shell"
-msgstr ""
-
-msgid "Source"
-msgstr ""
-
-msgid "Standard"
-msgstr ""
-
-msgid "Strict"
-msgstr ""
-
-msgid "Time"
-msgstr ""
-
-msgid "UID"
-msgstr ""
-
-msgid "Use HTTPS in hardened deployments. The password is not written to the audit log."
-msgstr ""
-
-msgid "User Management"
-msgstr ""
-
-msgid "User added"
-msgstr ""
-
-msgid "Incomplete operation: %s"
-msgstr ""
-
-msgid "Technical details"
-msgstr ""
-
-msgid "User management self-check found problems that may block account changes."
-msgstr ""
-
-msgid "User management self-check notes (safe to continue; wheel is created when you add the first user)."
-msgstr ""
-
-msgid "User removed"
-msgstr ""
-
-msgid "Username"
-msgstr ""
-
-msgid "Username required"
-msgstr ""
-
-msgid "admin"
-msgstr ""
-
-msgid "no"
-msgstr ""
-
-msgid "read only"
-msgstr ""
-
-msgid "readonly"
-msgstr ""
-
-msgid "unmanaged"
-msgstr ""
-
-msgid "username"
-msgstr ""
-
-msgid "yes"
-msgstr ""
-
-msgid "Admin role grants wheel + sudo (full root after password). Write ACL on this app is root-equivalent. Audit log is operational (local + syslog), not compliance-grade evidence."
-msgstr "Die Admin-Rolle gewährt wheel + sudo (voller root nach Passwort). Die Schreib-ACL dieser App ist root-äquivalent. Das Audit-Log ist betrieblich (lokal + syslog), kein compliance-tauglicher Nachweis."
-
-msgid "Allow LuCI web login"
-msgstr "LuCI-Web-Anmeldung erlauben"
-
-msgid "Disable"
-msgstr "Deaktivieren"
-
-msgid "Reset LuCI"
-msgstr "LuCI zurücksetzen"
-
-msgid "Reset LuCI login: %s"
-msgstr "LuCI-Anmeldung zurücksetzen: %s"
-
-msgid "Removes the usrmanage-owned web login (even if tampered). Allows re-enabling with a fresh configuration."
-msgstr "Entfernt die von usrmanage verwaltete Web-Auch wenn manipuliert. Ermöglicht das erneute Aktivieren mit frischer Konfiguration."
-
-msgid "Reset"
-msgstr "Zurücksetzen"
-
-msgid "LuCI login reset"
-msgstr "LuCI-Anmeldung zurückgesetzt"
-
-msgid "A login section managed by another application blocks LuCI login management."
-msgstr "Ein von einer anderen Anwendung verwalteter Anmeldungsabschnitt blockiert das LuCI-Anmeldungsmanagement."
-
-msgid "Error"
-msgstr "Fehler"
-
-msgid "Disable LuCI"
-msgstr "LuCI deaktivieren"
-
-msgid "Disable LuCI login: %s"
-msgstr "LuCI-Anmeldung deaktivieren: %s"
-
-msgid "Elsewhere"
-msgstr "Anderswo"
-
-msgid "Enable"
-msgstr "Aktivieren"
-
-msgid "Enable LuCI"
-msgstr "LuCI aktivieren"
-
-msgid "Enable LuCI login: %s"
-msgstr "LuCI-Anmeldung aktivieren: %s"
-
-msgid "LuCI"
-msgstr "LuCI"
-
-msgid "LuCI login disabled"
-msgstr "LuCI-Anmeldung deaktiviert"
-
-msgid "LuCI login enabled"
-msgstr "LuCI-Anmeldung aktiviert"
-
-msgid "Manage local UNIX/SSH accounts on this device. LuCI web login is optional per user (same UNIX password via $p$)."
-msgstr "Lokale UNIX/SSH-Konten auf diesem Gerät verwalten. LuCI-Web-Anmeldung ist optional je Benutzer (gleiches UNIX-Passwort über $p$)."
-
-msgid "Off"
-msgstr "Aus"
-
-msgid "On"
-msgstr "An"
-
-msgid "Removes the usrmanage-owned web login. SSH still works. If this is your current session, you will be logged out."
-msgstr "Entfernt die von usrmanage verwaltete Web-Anmeldung. SSH funktioniert weiterhin. Wenn dies Ihre aktuelle Sitzung ist, werden Sie abgemeldet."
-
-msgid "Tampered"
-msgstr "Manipuliert"
-
-msgid "This reuses the UNIX password for web login ($p$). Prefer HTTPS and a management network."
-msgstr "Verwendet das UNIX-Passwort erneut für die Web-Anmeldung ($p$). Bevorzugen Sie HTTPS und ein Management-Netzwerk."
-
-msgid "LuCI menus follow UNIX role: admin → Full LuCI; readonly → diagnostic (Status/Network/health + view-only User Management)."
-msgstr ""
-
-msgid "Uses the same UNIX password. Off by default. Exposes this password to the web login path. LuCI menus follow the UNIX role (admin=Full, readonly=diagnostic)."
-msgstr "Verwendet dasselbe UNIX-Passwort. Standardmäßig aus. Macht dieses Passwort über den Web-Anmeldeweg erreichbar. LuCI-Menüs folgen der UNIX-Rolle (admin=Vollständig, readonly=Diagnose)."
-
-msgid "View only — you can list users and audit events, but not add, change roles, passwords, policy, or LuCI login."
-msgstr "Nur Ansicht — Benutzer und Audit-Ereignisse können aufgelistet werden; Benutzer können nicht hinzugefügt, Rollen und Passwörter nicht geändert, Richtlinien nicht bearbeitet und LuCI-Anmeldungen nicht geändert werden."
-
-msgid "Password policy details are unavailable; account changes are disabled. Refresh to retry."
-msgstr "Details zur Passwortrichtlinie sind nicht verfügbar; Kontoänderungen sind deaktiviert. Aktualisieren Sie die Seite, um es erneut zu versuchen."
-
-msgid "Full LuCI (all menus)"
-msgstr "Vollständiges LuCI (alle Menüs)"
-
-msgid "Readonly LuCI is diagnostic scope: Status (Overview, Routing, Realtime Graphs), Network (Interfaces, Diagnostics), Device health, and view-only User Management. No configuration writes or Full LuCI menus."
-msgstr "Readonly-LuCI ist Diagnose-Scope: Status (Übersicht, Routing, Echtzeitdiagramme), Netzwerk (Schnittstellen, Diagnose), Gerätezustand und schreibgeschützte Benutzerverwaltung. Keine Konfigurationsänderungen oder volles LuCI."
-
-msgid "Readonly LuCI logins are for device health only (System → Device health), not user administration."
-msgstr "Schreibgeschützte LuCI-Anmeldungen dienen nur dem Gerätestatus (System → Gerätestatus), nicht der Kontoverwaltung."
-
-msgid "Admin LuCI is Full LuCI (all menus), including configuration and wireless keys/backups. Prefer HTTPS and a management network."
-msgstr "Admin-LuCI ist volles LuCI (alle Menüs), inklusive Konfiguration und WLAN-Schlüssel/Backups. HTTPS und Managementnetz bevorzugen."
-
-msgid "Full LuCI exposes all menus and configuration (including wireless keys and backups). Prefer HTTPS and a management network."
-msgstr "Vollständiges LuCI zeigt alle Menüs und die Konfiguration (einschließlich WLAN-Schlüssel und Sicherungen). Bevorzugen Sie HTTPS und ein Management-Netzwerk."
-
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:24
 msgid "%d days"
 msgstr "%d Tage"
 
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:26
 msgid "%d hours"
 msgstr "%d Stunden"
 
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:27
 msgid "%d minutes"
 msgstr "%d Minuten"
 
-msgid "Up"
-msgstr "Aktiv"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:525
+msgid ""
+"A login section managed by another application blocks LuCI login management."
+msgstr ""
+"Ein von einer anderen Anwendung verwalteter Anmeldungsabschnitt blockiert "
+"das LuCI-Anmeldungsmanagement."
 
-msgid "Down"
-msgstr "Inaktiv"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:591
+msgid "Action"
+msgstr ""
 
-msgid "Device health"
-msgstr "Gerätestatus"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:580
+msgid "Actions"
+msgstr ""
 
-msgid "Health data is unavailable (%s)."
-msgstr "Statusdaten sind nicht verfügbar (%s)."
+#: htdocs/luci-static/resources/view/system/usrmanage.js:594
+msgid "Actor"
+msgstr ""
 
-msgid "Redacted device status for observer logins. Wireless keys, user accounts, and configuration secrets are not shown here."
-msgstr "Redigierter Gerätestatus für Beobachter-Anmeldungen. WLAN-Schlüssel, Benutzerkonten und Konfigurationsgeheimnisse werden hier nicht angezeigt."
+#: htdocs/luci-static/resources/view/system/usrmanage.js:841
+msgid "Add"
+msgstr ""
 
-msgid "This LuCI login is for device health only, not account administration."
-msgstr "Diese LuCI-Anmeldung dient nur dem Gerätestatus, nicht der Kontoverwaltung."
+#: htdocs/luci-static/resources/view/system/usrmanage.js:570
+#: htdocs/luci-static/resources/view/system/usrmanage.js:875
+msgid "Add user"
+msgstr ""
 
-msgid "Hostname"
-msgstr "Hostname"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:132
+msgid ""
+"Admin LuCI is Full LuCI (all menus), including configuration and wireless "
+"keys/backups. Prefer HTTPS and a management network."
+msgstr ""
+"Admin-LuCI ist volles LuCI (alle Menüs), inklusive Konfiguration und WLAN-"
+"Schlüssel/Backups. HTTPS und Managementnetz bevorzugen."
 
-msgid "OpenWrt release"
-msgstr "OpenWrt-Version"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:612
+msgid ""
+"Admin role grants wheel + sudo (full root after password). Write ACL on this "
+"app is root-equivalent. Audit log is operational (local + syslog), not "
+"compliance-grade evidence."
+msgstr ""
+"Die Admin-Rolle gewährt wheel + sudo (voller root nach Passwort). Die "
+"Schreib-ACL dieser App ist root-äquivalent. Das Audit-Log ist betrieblich "
+"(lokal + syslog), kein compliance-tauglicher Nachweis."
 
-msgid "Uptime"
-msgstr "Betriebszeit"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:894
+msgid "Allow LuCI web login"
+msgstr "LuCI-Web-Anmeldung erlauben"
 
-msgid "Load (1 / 5 / 15 min)"
-msgstr "Last (1 / 5 / 15 Min.)"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:982
+msgid "Apply"
+msgstr ""
 
-msgid "WAN link"
-msgstr "WAN-Verbindung"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:301
+msgid "At least %d characters"
+msgstr ""
 
-msgid "WAN IPv4"
-msgstr "WAN IPv4"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:629
+msgid "Audit log"
+msgstr ""
 
-msgid "WAN IPv6"
-msgstr "WAN IPv6"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:774
+#: htdocs/luci-static/resources/view/system/usrmanage.js:906
+#: htdocs/luci-static/resources/view/system/usrmanage.js:936
+#: htdocs/luci-static/resources/view/system/usrmanage.js:972
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1034
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1049
+msgid "Cancel"
+msgstr ""
 
-msgid "LAN link"
-msgstr "LAN-Verbindung"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1005
+msgid "Change"
+msgstr ""
 
-msgid "Wi-Fi radios up"
-msgstr "WLAN-Funkgeräte aktiv"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1022
+msgid "Change password: %s"
+msgstr ""
 
-msgid "Wi-Fi associated stations"
-msgstr "WLAN zugeordnete Stationen"
+#: htdocs/luci-static/resources/view/system/usrmanage.js:468
+msgid "Configure"
+msgstr ""
 
+#: htdocs/luci-static/resources/view/system/usrmanage.js:890
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1029
+msgid "Confirm"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:341
+msgid "Confirmation matches"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:328
+msgid "Contains a digit"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:314
+msgid "Contains a lowercase letter"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:335
+msgid "Contains a special character"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:321
+msgid "Contains an uppercase letter"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:662
+msgid "Custom"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:123
 msgid "DHCP lease count"
 msgstr "Anzahl DHCP-Leases"
 
+#: htdocs/luci-static/resources/view/system/usrmanage.js:715
+msgid ""
+"Defaults match OpenWrt. Choose a stricter preset or adjust toggles, then "
+"Save."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:80
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:99
+#: root/usr/share/luci/menu.d/luci-app-usrmanage.json:3
+msgid "Device health"
+msgstr "Gerätestatus"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:307
+msgid "Different from username"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:951
+msgid "Disable"
+msgstr "Deaktivieren"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:511
+msgid "Disable LuCI"
+msgstr "LuCI deaktivieren"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:921
+msgid "Disable LuCI login: %s"
+msgstr "LuCI-Anmeldung deaktivieren: %s"
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:40
+msgid "Down"
+msgstr "Inaktiv"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:479
+#: htdocs/luci-static/resources/view/system/usrmanage.js:526
+msgid "Elsewhere"
+msgstr "Anderswo"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:951
+msgid "Enable"
+msgstr "Aktivieren"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:503
+msgid "Enable LuCI"
+msgstr "LuCI aktivieren"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:918
+msgid "Enable LuCI login: %s"
+msgstr "LuCI-Anmeldung aktivieren: %s"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:483
+msgid "Error"
+msgstr "Fehler"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:211
+msgid "Failed: %s"
+msgstr ""
+
+#: root/usr/share/rpcd/acl.d/luci-app-usrmanage.json:31
+msgid "Grant access to local UNIX user management"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:82
+msgid "Health data is unavailable (%s)."
+msgstr "Statusdaten sind nicht verfügbar (%s)."
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:110
+msgid "Hostname"
+msgstr "Hostname"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:267
+msgid "Incomplete operation: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:117
+msgid "LAN link"
+msgstr "LAN-Verbindung"
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:113
+msgid "Load (1 / 5 / 15 min)"
+msgstr "Last (1 / 5 / 15 Min.)"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1046
+msgid ""
+"Locks the account, terminates sessions, then deletes the account. Home is "
+"kept unless purge is selected."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:579
+msgid "LuCI"
+msgstr "LuCI"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:943
+msgid "LuCI login disabled"
+msgstr "LuCI-Anmeldung deaktiviert"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:943
+msgid "LuCI login enabled"
+msgstr "LuCI-Anmeldung aktiviert"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:943
+msgid "LuCI login reset"
+msgstr "LuCI-Anmeldung zurückgesetzt"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:610
+msgid ""
+"LuCI menus follow UNIX role: admin → Full LuCI; readonly → diagnostic "
+"(Status/Network/health + view-only User Management)."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:608
+msgid ""
+"Manage local UNIX/SSH accounts on this device. LuCI web login is optional "
+"per user (same UNIX password via $p$)."
+msgstr ""
+"Lokale UNIX/SSH-Konten auf diesem Gerät verwalten. LuCI-Web-Anmeldung ist "
+"optional je Benutzer (gleiches UNIX-Passwort über $p$)."
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:578
+msgid "Managed"
+msgstr ""
+
+#: root/usr/share/rpcd/acl.d/luci-app-usrmanage.json:3
+msgid ""
+"Minimal LuCI shell for usrmanage web logins (no uci, no filesystem listing)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:721
+msgid "Minimum length"
+msgstr ""
+
+#: root/usr/share/rpcd/acl.d/luci-app-usrmanage.json:20
+msgid ""
+"Minimum ubus methods for stock diagnostic Status/Network pages (issue #156). "
+"No luci-base file list, no getWirelessDevices, no write."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:601
+msgid "No audit events yet."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:584
+msgid "No managed users yet."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:475
+msgid "Off"
+msgstr "Aus"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:477
+msgid "On"
+msgstr "An"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:659
+msgid "OpenWrt (default)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:111
+msgid "OpenWrt release"
+msgstr "OpenWrt-Version"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:496
+#: htdocs/luci-static/resources/view/system/usrmanage.js:886
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1025
+msgid "Password"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:861
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1012
+msgid "Password does not meet the current policy"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:623
+msgid ""
+"Password policy details are unavailable; account changes are disabled. "
+"Refresh to retry."
+msgstr ""
+"Details zur Passwortrichtlinie sind nicht verfügbar; Kontoänderungen sind "
+"deaktiviert. Aktualisieren Sie die Seite, um es erneut zu versuchen."
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:759
+msgid "Password policy saved"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:370
+#: htdocs/luci-static/resources/view/system/usrmanage.js:457
+msgid "Password policy: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1018
+msgid "Password updated"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:717
+msgid "Preset"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1047
+msgid "Purge home directory"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:123
+msgid ""
+"Readonly LuCI is diagnostic scope: Status (Overview, Routing, Realtime "
+"Graphs), Network (Interfaces, Diagnostics), Device health, and view-only "
+"User Management. No configuration writes or Full LuCI menus."
+msgstr ""
+"Readonly-LuCI ist Diagnose-Scope: Status (Übersicht, Routing, "
+"Echtzeitdiagramme), Netzwerk (Schnittstellen, Diagnose), Gerätezustand und "
+"schreibgeschützte Benutzerverwaltung. Keine Konfigurationsänderungen oder "
+"volles LuCI."
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:597
+msgid "Reason"
+msgstr ""
+
+#: root/usr/share/rpcd/acl.d/luci-app-usrmanage.json:12
+msgid "Redacted device health for owned readonly LuCI logins"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:101
+msgid ""
+"Redacted device status for observer logins. Wireless keys, user accounts, "
+"and configuration secrets are not shown here."
+msgstr ""
+"Redigierter Gerätestatus für Beobachter-Anmeldungen. WLAN-Schlüssel, "
+"Benutzerkonten und Konfigurationsgeheimnisse werden hier nicht angezeigt."
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:89
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:130
+#: htdocs/luci-static/resources/view/system/usrmanage.js:634
+msgid "Refresh"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:684
+msgid "Reject password equal to username"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:533
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1059
+msgid "Remove"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1045
+msgid "Remove user: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:925
+msgid ""
+"Removes the usrmanage-owned web login (even if tampered). Allows re-enabling "
+"with a fresh configuration."
+msgstr ""
+"Entfernt die von usrmanage verwaltete Web-Auch wenn manipuliert. Ermöglicht "
+"das erneute Aktivieren mit frischer Konfiguration."
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:926
+msgid ""
+"Removes the usrmanage-owned web login. SSH still works. If this is your "
+"current session, you will be logged out."
+msgstr ""
+"Entfernt die von usrmanage verwaltete Web-Anmeldung. SSH funktioniert "
+"weiterhin. Wenn dies Ihre aktuelle Sitzung ist, werden Sie abgemeldet."
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:147
+#: htdocs/luci-static/resources/view/system/usrmanage.js:215
+#: htdocs/luci-static/resources/view/system/usrmanage.js:435
+#: htdocs/luci-static/resources/view/system/usrmanage.js:762
+msgid "Request failed"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:687
+msgid "Require digit"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:685
+msgid "Require lowercase"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:688
+msgid "Require special character"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:686
+msgid "Require uppercase"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:951
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:519
+msgid "Reset LuCI"
+msgstr "LuCI zurücksetzen"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:920
+msgid "Reset LuCI login: %s"
+msgstr "LuCI-Anmeldung zurücksetzen: %s"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:596
+msgid "Result"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:576
+#: htdocs/luci-static/resources/view/system/usrmanage.js:593
+#: htdocs/luci-static/resources/view/system/usrmanage.js:882
+#: htdocs/luci-static/resources/view/system/usrmanage.js:968
+msgid "Role"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:765
+msgid "Save"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:490
+msgid "Set role"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:966
+msgid "Set role: %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:577
+msgid "Shell"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:595
+msgid "Source"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:660
+msgid "Standard"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:661
+msgid "Strict"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:481
+msgid "Tampered"
+msgstr "Manipuliert"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:281
+msgid "Technical details"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:107
+msgid "This LuCI login is for device health only, not account administration."
+msgstr ""
+"Diese LuCI-Anmeldung dient nur dem Gerätestatus, nicht der Kontoverwaltung."
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:923
+msgid ""
+"This reuses the UNIX password for web login ($p$). Prefer HTTPS and a "
+"management network."
+msgstr ""
+"Verwendet das UNIX-Passwort erneut für die Web-Anmeldung ($p$). Bevorzugen "
+"Sie HTTPS und ein Management-Netzwerk."
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:590
+msgid "Time"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:575
+msgid "UID"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:40
+msgid "Up"
+msgstr "Aktiv"
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:112
+msgid "Uptime"
+msgstr "Betriebszeit"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1023
+msgid ""
+"Use HTTPS in hardened deployments. The password is not written to the audit "
+"log."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:606
+#: root/usr/share/luci/menu.d/luci-app-usrmanage.json:14
+msgid "User Management"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:867
+msgid "User added"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:275
+msgid ""
+"User management self-check found problems that may block account changes."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:276
+msgid ""
+"User management self-check notes (safe to continue; wheel is created when "
+"you add the first user)."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:1056
+msgid "User removed"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:574
+#: htdocs/luci-static/resources/view/system/usrmanage.js:592
+#: htdocs/luci-static/resources/view/system/usrmanage.js:878
+msgid "Username"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:857
+msgid "Username required"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:898
+msgid ""
+"Uses the same UNIX password. Off by default. Exposes this password to the "
+"web login path. LuCI menus follow the UNIX role (admin=Full, "
+"readonly=diagnostic)."
+msgstr ""
+"Verwendet dasselbe UNIX-Passwort. Standardmäßig aus. Macht dieses Passwort "
+"über den Web-Anmeldeweg erreichbar. LuCI-Menüs folgen der UNIX-Rolle "
+"(admin=Vollständig, readonly=Diagnose)."
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:618
+msgid ""
+"View only — you can list users and audit events, but not add, change roles, "
+"passwords, policy, or LuCI login."
+msgstr ""
+"Nur Ansicht — Benutzer und Audit-Ereignisse können aufgelistet werden; "
+"Benutzer können nicht hinzugefügt, Rollen und Passwörter nicht geändert, "
+"Richtlinien nicht bearbeitet und LuCI-Anmeldungen nicht geändert werden."
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:115
+msgid "WAN IPv4"
+msgstr "WAN IPv4"
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:116
+msgid "WAN IPv6"
+msgstr "WAN IPv6"
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:114
+msgid "WAN link"
+msgstr "WAN-Verbindung"
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:122
+msgid "Wi-Fi associated stations"
+msgstr "WLAN zugeordnete Stationen"
+
+#: htdocs/luci-static/resources/view/system/usrmanage-health.js:118
+msgid "Wi-Fi radios up"
+msgstr "WLAN-Funkgeräte aktiv"
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:814
+#: htdocs/luci-static/resources/view/system/usrmanage.js:963
+msgid "admin"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:547
+msgid "no"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:536
+msgid "read only"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:813
+#: htdocs/luci-static/resources/view/system/usrmanage.js:962
+msgid "readonly"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:539
+msgid "unmanaged"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:806
+msgid "username"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:547
+msgid "yes"
+msgstr ""
+
+#~ msgid "Full LuCI (all menus)"
+#~ msgstr "Vollständiges LuCI (alle Menüs)"
+
+#~ msgid ""
+#~ "Readonly LuCI logins are for device health only (System → Device health), "
+#~ "not user administration."
+#~ msgstr ""
+#~ "Schreibgeschützte LuCI-Anmeldungen dienen nur dem Gerätestatus (System → "
+#~ "Gerätestatus), nicht der Kontoverwaltung."
+
+#~ msgid ""
+#~ "Full LuCI exposes all menus and configuration (including wireless keys "
+#~ "and backups). Prefer HTTPS and a management network."
+#~ msgstr ""
+#~ "Vollständiges LuCI zeigt alle Menüs und die Konfiguration (einschließlich "
+#~ "WLAN-Schlüssel und Sicherungen). Bevorzugen Sie HTTPS und ein Management-"
+#~ "Netzwerk."

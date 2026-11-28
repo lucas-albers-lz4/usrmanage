@@ -36,6 +36,9 @@ export USRMANAGE_LIB_DIR
 # shellcheck disable=SC1090
 . "$LIB"
 
+# Keep in sync with Makefile PKG_VERSION (and LuCI APP_VERSION).
+UM_VERSION=0.1.17
+
 usage() {
 	cat <<'EOF'
 Usage: usrmanage <command> [options]
@@ -47,6 +50,7 @@ View:
   doctor [--json]
   policy [--json] [--full]
   health [--json]
+  --version | -V
 
 Manage (root):
   add <user> --role readonly|admin [--luci-login] [--password-fd N] [--json]
@@ -99,6 +103,10 @@ shift
 case "$CMD" in
 	-h|--help|help)
 		usage
+		exit 0
+		;;
+	-V|--version|version)
+		printf 'usrmanage %s\n' "$UM_VERSION"
 		exit 0
 		;;
 esac
