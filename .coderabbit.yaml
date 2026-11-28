@@ -2,7 +2,10 @@
 # Grounded in the actual repo invariants:
 #   - OpenWrt shell package that ships busybox-ash code to target devices
 #   - UCI-defaults logic that must stay idempotent across device reboots
-# Profile "chill": second-opinion comments; CI s unchanged gate.
+# Profile "chill": second-opinion comments; CI stays the unchanged gate.
+#
+# Schema: V2 (https://docs.coderabbit.ai/reference/configuration).
+# Invalid keys are ignored with parse warnings and do not apply.
 language: "en"
 early_access: false
 reviews:
@@ -14,11 +17,24 @@ reviews:
   auto_review:
     enabled: true
     drafts: false  # automatic reviews skip drafts; manual @coderabbitai review still works
-    base: auto
+    # No `base:` key — unrecognized. Default branch is always reviewed;
+    # use `base_branches` only for additional non-default targets.
   tools:
-    ast_grep: true
-    bullseye: true
+    # Key is hyphenated (`ast-grep`), not `ast_grep`. Value must be an object
+    # (`enabled: true`), not a bare boolean — a wrong type discards the whole
+    # repository YAML. There is no `bullseye` tool; security intent is covered
+    # by default semgrep/opengrep plus the path_instructions below.
+    ast-grep:
+      enabled: true
+      essential_rules: false
   path_instructions:
+    - path: "**/*"
+      instructions: |
+        This is usrmanage, an OpenWrt shell package. Shipped code runs in a
+        minimal busybox ash environment on target devices, so POSIX-only shell
+        with quoted variables are hard invariants. UCI-defaults must stay
+        idempotent. Prefer a precise, grounded comment; if a concern does not
+        map to a path invariant below, skip it rather than filing a generic nit.
     - path: "**/*.sh"
       instructions: |
         Target device scripts run under busybox ash. Flag bashisms
@@ -42,9 +58,3 @@ reviews:
         OpenWrt feed package. On release, PKG_VERSION must track the release
         tag; flag PKG_VERSION/PKG_RELEASE bumps that don't match, and stale
         source pins/hashes relative to the declared version.
-  system_instructions: |
-    This is usrmanage, an OpenWrt shell package. The shipped code runs in a
-    minimal busybox ash environment on target devices, so POSIX-only shell
-    with quoted variables are hard invariants. UCI-defaults must stay
-    idempotent. Prefer a precise, grounded comment; if a concern does not
-    map to a path invariant above, skip it rather than filing a generic nit.
