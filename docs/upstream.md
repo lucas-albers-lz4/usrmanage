@@ -123,9 +123,17 @@ the tracking issue until each lands.
 
 **Phase 1+ only** — `scripts/upstream-cut.sh` is not implemented yet.
 
-Paths assume this monorepo and an `openwrt/luci` checkout as siblings:
+**First luci PR only** for the full-tree `rm -rf` below (no Weblate `po/<lang>/`
+yet). After merge, re-cut **must not** wipe locales — see
+[After merge](#after-merge-upstream). Same fail-closed cut gating applies to
+fwlive’s recipe ([fwlive#1382](https://github.com/lucas-albers-lz4/fwlive/issues/1382)).
+
+Paths assume this monorepo and an `openwrt/luci` checkout as siblings.
+Gate every `rm`/`cp` on a successful cut (`set -e` or `&&`) so a failed cut
+never deletes the luci checkout or copies a stale `out/upstream/` tree:
 
 ```sh
+set -e
 USRMANAGE=/path/to/usrmanage
 LUCI=/path/to/luci
 
@@ -168,7 +176,10 @@ Same commit in luci: package tree + refreshed `.pot`.
 
 **Phase 1+ only** — `scripts/upstream-cut.sh` is not implemented yet.
 
+Same fail-closed rule: do not `rm`/`cp` unless the cut succeeded.
+
 ```sh
+set -e
 USRMANAGE=/path/to/usrmanage
 PACKAGES=/path/to/packages
 
@@ -259,6 +270,12 @@ absence of review findings is what an agent can act on.
   or autonomous agent comments.
 - Do not open OpenWrt PRs autonomously or in bulk without human review of
   each push.
+- **Testing:** build and run on a device or VM (e.g. QEMU). For usrmanage,
+  satisfy this by cutting from a tip that already has matching **release**
+  smoke evidence (`./scripts/smoke-host.sh` +
+  `./scripts/qemu-smoke-usrmanage.sh` / feed smoke from [release.md](release.md)).
+  State the release tag (or tip SHA) and which smoke jobs passed in the
+  OpenWrt PR body — host-only stubs are not enough.
 
 ## Upstream merge safety
 
@@ -316,7 +333,8 @@ CodeRabbit or an OpenWrt reviewer shows a nack.
       ACL description strings complete (see [Luci-shaped copy + POT](#luci-shaped-copy--pot))
 - [ ] ShellCheck clean; ash-safe
 - [ ] Cut scripts green; i18n-scan parity; packages `test-version.sh` or `--version`
-- [ ] Host smoke + lab qemu smoke as needed
+- [ ] Cut from a tip with matching **release** smoke (host + QEMU/feed lab);
+      OpenWrt PR body cites the tag/SHA and which jobs passed
 - [ ] Security notes + threat model linked from package description / PR body
 - [ ] LLM disclosure ready for OpenWrt PR bodies
 
@@ -334,6 +352,8 @@ CodeRabbit or an OpenWrt reviewer shows a nack.
 ## After merge (upstream)
 
 - Re-cut **deltas** (code + luci `.pot` only). Never clobber Weblate `po/<lang>/`.
+  Do **not** re-run the first-PR full-tree `rm -rf` recipe after locales exist —
+  replace code / `po/templates` only (or `rsync` with excludes for `po/*/`).
 - Binary feed stays for non-snapshot users.
 - Cherry-pick to `openwrt-xx.yy` only after master, and only when maintainers
   want the package on that stable line.
