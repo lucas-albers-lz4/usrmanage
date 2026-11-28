@@ -353,7 +353,10 @@ CodeRabbit or an OpenWrt reviewer shows a nack.
 
 - Re-cut **deltas** (code + luci `.pot` only). Never clobber Weblate `po/<lang>/`.
   Do **not** re-run the first-PR full-tree `rm -rf` recipe after locales exist —
-  replace code / `po/templates` only (or `rsync` with excludes for `po/*/`).
+  replace code and `po/templates/` only. If using `rsync`, exclude locale dirs
+  explicitly (e.g. `--exclude 'po/de/' --exclude 'po/fr/'`, …) — do **not**
+  exclude `po/*/`, which also drops `po/templates/` and leaves the upstream
+  `.pot` stale.
 - Binary feed stays for non-snapshot users.
 - Cherry-pick to `openwrt-xx.yy` only after master, and only when maintainers
   want the package on that stable line.
