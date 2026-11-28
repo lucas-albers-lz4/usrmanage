@@ -104,4 +104,3 @@ for (const prefix of rootRefs) {
 }
 
 console.log('usrmanage i18n tests passed (%d view strings + %d upstream-required)', strings.size, required.length);
-

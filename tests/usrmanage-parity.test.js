@@ -170,15 +170,17 @@ if (!viewPresets) {
 }
 
 /* --- G3: APP_VERSION ↔ PKG_VERSION ↔ CLI UM_VERSION --- */
+const health = fs.readFileSync(path.join(__dirname, '../openwrt-feed/luci-app-usrmanage/htdocs/luci-static/resources/view/system/usrmanage-health.js'), 'utf8');
 const appVer = (view.match(/const APP_VERSION = '([^']+)'/) || [])[1];
+const healthVer = (health.match(/const APP_VERSION = '([^']+)'/) || [])[1];
 const pkgCli = (makeCli.match(/^PKG_VERSION:=(.+)$/m) || [])[1];
 const pkgLuci = (makeLuci.match(/^PKG_VERSION:=(.+)$/m) || [])[1];
 const cliSrc = fs.readFileSync(path.join(__dirname, '../openwrt-feed/usrmanage/files/usr/sbin/usrmanage'), 'utf8');
 const cliVer = (cliSrc.match(/^UM_VERSION=([0-9.]+)$/m) || [])[1];
-if (!appVer || !pkgCli || !pkgLuci || !cliVer) {
-	bad(`G3: missing version literal (APP=${appVer} CLI_PKG=${pkgCli} LUCI=${pkgLuci} UM_VERSION=${cliVer})`);
-} else if (appVer !== pkgCli || appVer !== pkgLuci || appVer !== cliVer) {
-	bad(`G3: version drift APP_VERSION=${appVer} usrmanage=${pkgCli} luci-app=${pkgLuci} UM_VERSION=${cliVer}`);
+if (!appVer || !healthVer || !pkgCli || !pkgLuci || !cliVer) {
+	bad(`G3: missing version literal (APP=${appVer} HEALTH=${healthVer} CLI_PKG=${pkgCli} LUCI=${pkgLuci} UM_VERSION=${cliVer})`);
+} else if (appVer !== pkgCli || appVer !== pkgLuci || appVer !== cliVer || appVer !== healthVer) {
+	bad(`G3: version drift APP_VERSION=${appVer} health=${healthVer} usrmanage=${pkgCli} luci-app=${pkgLuci} UM_VERSION=${cliVer}`);
 } else {
 	ok(`G3 APP_VERSION/PKG_VERSION/UM_VERSION sync (${appVer})`);
 }

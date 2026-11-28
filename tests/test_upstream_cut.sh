@@ -58,6 +58,13 @@ grep -q 'extra positional' "$CUT_WORK/extra.err" \
 	|| die "extra positional message ($(cat "$CUT_WORK/extra.err"))"
 ok "second outdir is rejected"
 
+if "$ROOT/scripts/upstream-cut.sh" --packages openwrt-feed/usrmanage >/dev/null 2>"$CUT_WORK/overlap.err"; then
+	die "overlapping outdir must refuse"
+fi
+grep -q 'overlaps source package' "$CUT_WORK/overlap.err" \
+	|| die "overlap refuse missing ($(cat "$CUT_WORK/overlap.err"))"
+ok "overlapping outdir refuses the cut"
+
 echo "== cut both targets =="
 "$ROOT/scripts/upstream-cut.sh" "$CUT_WORK/out" >/dev/null
 
@@ -67,6 +74,10 @@ LUCI_OUT="$CUT_WORK/out/luci-app-usrmanage"
 [[ -f "$PKG_OUT/Makefile" ]] || die "packages Makefile missing"
 [[ -f "$PKG_OUT/files/usr/sbin/usrmanage" ]] || die "packages CLI missing"
 [[ -f "$PKG_OUT/test-version.sh" ]] || die "packages test-version.sh missing"
+PKG_VER=$(sed -n 's/^PKG_VERSION:=//p' "$PKG_OUT/Makefile" | head -1)
+CUT_VER=$("$PKG_OUT/files/usr/sbin/usrmanage" --version)
+[[ "$CUT_VER" == "usrmanage $PKG_VER" ]] \
+	|| die "cut CLI --version '$CUT_VER' != PKG_VERSION $PKG_VER"
 ok "packages cut layout"
 
 grep -q '^include ../../luci.mk' "$LUCI_OUT/Makefile" || die "luci.mk not rewritten"

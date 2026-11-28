@@ -66,13 +66,33 @@ upstream_cut_verify_no_symlinks() {
 
 upstream_cut_refuse_dirty() {
 	local pkg="$1" dirty
-	if [[ "$ALLOW_DIRTY" == 1 ]]; then
+	dirty="$(git status --porcelain -- "$pkg")"
+	if [[ -z "$dirty" ]]; then
 		return 0
 	fi
-	dirty="$(git status --porcelain -- "$pkg")"
-	if [[ -n "$dirty" ]]; then
-		echo "ERROR: uncommitted changes under ${pkg} (git archive would omit them). Commit or pass --allow-dirty." >&2
+	if [[ "$ALLOW_DIRTY" == 1 ]]; then
+		echo "WARNING: --allow-dirty: uncommitted changes under ${pkg} are omitted from git archive." >&2
 		printf '%s\n' "$dirty" >&2
+		return 0
+	fi
+	echo "ERROR: uncommitted changes under ${pkg} (git archive would omit them). Commit or pass --allow-dirty." >&2
+	printf '%s\n' "$dirty" >&2
+	return 1
+}
+
+# Refuse outdir that would rm -rf a source package (or contain one).
+# Resolve without mkdir so a bad path never creates dirs under the package.
+upstream_cut_refuse_overlapping_out() {
+	local out="$1" pkg="$2"
+	local out_abs pkg_abs
+	pkg_abs="$(cd "$ROOT/$pkg" && pwd -P)"
+	if command -v realpath >/dev/null 2>&1; then
+		out_abs="$(realpath -m -- "$out")"
+	else
+		out_abs="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$out")"
+	fi
+	if [[ "$out_abs" == "$pkg_abs" || "$out_abs" == "$pkg_abs"/* || "$pkg_abs" == "$out_abs"/* ]]; then
+		echo "ERROR: outdir '${out}' overlaps source package '${pkg}' — refusing rm -rf." >&2
 		return 1
 	fi
 }
@@ -109,6 +129,7 @@ cut_packages() {
 	trap cleanup_split_branch EXIT
 
 	upstream_cut_refuse_dirty "$PKG"
+	upstream_cut_refuse_overlapping_out "$OUT" "$PKG"
 
 	echo "== packages 1/4 git subtree split ($PKG -> $SPLIT_BRANCH) =="
 	git subtree split --prefix="$PKG" --branch="$SPLIT_BRANCH" >/dev/null
@@ -193,6 +214,7 @@ cut_luci() {
 	trap cleanup_split_branch EXIT
 
 	upstream_cut_refuse_dirty "$PKG"
+	upstream_cut_refuse_overlapping_out "$OUT" "$PKG"
 
 	echo "== luci 1/5 git subtree split ($PKG -> $SPLIT_BRANCH) =="
 	git subtree split --prefix="$PKG" --branch="$SPLIT_BRANCH" >/dev/null
@@ -258,14 +280,12 @@ cut_luci() {
 
 	echo "== luci 4/5 verify =="
 	src_count=$(git ls-tree -r --name-only "HEAD:$PKG" | wc -l | tr -d ' ')
-	drop_count=${#DROP_PO_LANGS[@]}
-	# po/de contains one .po file; count files under dropped locale dirs.
+	drop_count=0
 	for lang in "${DROP_PO_LANGS[@]}"; do
-		# src_count includes files under po/$lang; drop_count was dir count —
-		# recompute drops as number of files that existed under those langs.
-		:
+		# Count files under each dropped locale dir (not dir count).
+		drop_count=$((drop_count + $(git ls-tree -r --name-only "HEAD:$PKG" \
+			| grep -cE "^po/${lang}/" || true)))
 	done
-	drop_count=$(git ls-tree -r --name-only "HEAD:$PKG" | grep -cE '^po/(de)/' || true)
 	expected=$((src_count - drop_count))
 	out_count=$(find "$OUT" -type f | wc -l | tr -d ' ')
 	if [[ "$out_count" -ne "$expected" ]]; then
