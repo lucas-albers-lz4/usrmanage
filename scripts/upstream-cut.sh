@@ -249,9 +249,10 @@ cut_luci() {
 	pot_out="$OUT/po/templates/luci-app-usrmanage.pot"
 	if [[ -f "$pot_out" ]]; then
 		# Package-relative htdocs/ and root/ → luci applications/ shape.
+		# Use # delimiters so BRE \| alternation is not eaten by s||| .
 		sed -i \
-			-e '/^#: /s|\(^\| \)htdocs/|\1applications/luci-app-usrmanage/htdocs/|g' \
-			-e '/^#: /s|\(^\| \)root/|\1applications/luci-app-usrmanage/root/|g' \
+			-e '/^#: /s#\(^\| \)htdocs/#\1applications/luci-app-usrmanage/htdocs/#g' \
+			-e '/^#: /s#\(^\| \)root/#\1applications/luci-app-usrmanage/root/#g' \
 			"$pot_out"
 	fi
 
