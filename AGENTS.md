@@ -52,3 +52,7 @@ Full protocol: [docs/developer/coderabbit.md](docs/developer/coderabbit.md).
 ## Release / feed
 
 Bump **third octet** of `PKG_VERSION` in both Makefiles (+ `APP_VERSION` mirror in the view); `PKG_RELEASE:=1`; tag `v0.1.N`. Never commit secrets. Details: [docs/release.md](docs/release.md), [docs/binary-feed.md](docs/binary-feed.md).
+
+## Upstream (OpenWrt)
+
+Two first PRs: `usrmanage` → `openwrt/packages` `admin/`, then `luci-app-usrmanage` → `openwrt/luci` `applications/` (packages first). This monorepo wins; copies via cut; `.pot` only on first luci PR; `Refs owner/repo#N` only (no cross-repo closing keywords). Full playbook: [docs/upstream.md](docs/upstream.md).
