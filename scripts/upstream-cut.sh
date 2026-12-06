@@ -97,6 +97,18 @@ upstream_cut_refuse_overlapping_out() {
 	fi
 }
 
+# Preflight all requested destinations before exporting either target. Each
+# destination must be disjoint from both source packages, including symlinks.
+for target in usrmanage luci-app-usrmanage; do
+	if [[ "$target" == usrmanage && "$DO_PACKAGES" != 1 ]] ||
+	   [[ "$target" == luci-app-usrmanage && "$DO_LUCI" != 1 ]]; then
+		continue
+	fi
+	for source in openwrt-feed/usrmanage openwrt-feed/luci-app-usrmanage; do
+		upstream_cut_refuse_overlapping_out "$OUT_ROOT/$target" "$source"
+	done
+done
+
 # Promote verified temp split onto the canonical branch name.
 upstream_cut_promote_canonical() {
 	local canonical="$1" split_branch="$2" current

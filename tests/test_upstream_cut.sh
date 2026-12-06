@@ -65,6 +65,18 @@ grep -q 'overlaps source package' "$CUT_WORK/overlap.err" \
 	|| die "overlap refuse missing ($(cat "$CUT_WORK/overlap.err"))"
 ok "overlapping outdir refuses the cut"
 
+# A cross-package overlap in the second output must fail before the first
+# destination is exported or replaced.
+mkdir -p "$CUT_WORK/preflight/usrmanage"
+echo sentinel > "$CUT_WORK/preflight/usrmanage/sentinel"
+ln -s "$ROOT/openwrt-feed/usrmanage" "$CUT_WORK/preflight/luci-app-usrmanage"
+if "$ROOT/scripts/upstream-cut.sh" "$CUT_WORK/preflight" >/dev/null 2>"$CUT_WORK/preflight.err"; then
+	die "cross-package overlap must refuse"
+fi
+grep -q 'overlaps source package' "$CUT_WORK/preflight.err" || die "cross-package overlap diagnostic missing"
+[[ -f "$CUT_WORK/preflight/usrmanage/sentinel" ]] || die "first target changed before preflight failed"
+ok "cross-package overlap fails before either export"
+
 echo "== cut both targets =="
 "$ROOT/scripts/upstream-cut.sh" "$CUT_WORK/out" >/dev/null
 

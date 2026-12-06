@@ -7,7 +7,34 @@ SRC="$ROOT/scripts/qemu-smoke-usrmanage.sh"
 # Keep the last-admin coverage while reusing/promoting umadmin on reruns.
 grep -q 'usrmanage show umadmin --json' "$SRC"
 grep -q 'usrmanage set-role umadmin --role admin' "$SRC"
-grep -q 'usrmanage del umsmoke' "$SRC"
+grep -q 'reset_fixture umsmoke' "$SRC"
+# Exercise fixture cleanup without touching a guest or host accounts.
+eval "$(sed -n '/^reset_fixture() {/,/^}/p' "$SRC")"
+die() { exit 1; }
+ssh_guest() {
+	case "$1" in
+		*'usrmanage show'*)
+			case "$state" in
+				managed) printf '{"user":{"managed":true}}\n' ;;
+				unmanaged) printf '{"user":{"managed":false}}\n' ;;
+				*) return 1 ;;
+			esac ;;
+		*'usrmanage del'*) [[ "$1" == *'--purge-home'* ]] || return 1; deleted=1 ;;
+		*'id '*) [[ "$state" == unmanaged ]] ;;
+		*'test -e'*) [[ "$state" == home ]] ;;
+		*) return 1 ;;
+	esac
+}
+state=managed deleted=0
+reset_fixture umsmoke
+[[ "$deleted" == 1 ]] || { echo "FAIL: managed fixture not purged" >&2; exit 1; }
+for state in unmanaged home; do
+	deleted=0
+	if ( reset_fixture umsmoke ); then
+		echo "FAIL: $state collision accepted" >&2; exit 1
+	fi
+	[[ "$deleted" == 0 ]] || { echo "FAIL: $state collision deleted" >&2; exit 1; }
+done
 # Authentication redirects must not count as the requested LuCI page loading.
 grep -q '\[\[ "\$HTTP_CODE" == 200 \]\]' "$SRC"
 if grep -qE '200\|302\|303|302\|303\|200' "$SRC"; then
