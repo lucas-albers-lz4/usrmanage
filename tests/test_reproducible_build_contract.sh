@@ -80,7 +80,7 @@ fi
 # Override the expensive build boundaries; keep verifier control flow real.
 # shellcheck disable=SC2034
 TARGET=x86-64
-sdk_matrix_resolve() {
+sdk_matrix_use_pinned_image() {
 	SDK_MATRIX_TARGET=$1
 	SDK_MATRIX_VERSION=$2
 	SDK_MATRIX_VERSION_LABEL=24.10.8
@@ -91,6 +91,7 @@ sdk_matrix_resolve() {
 }
 sdk_matrix_source_date_epoch() { printf '1700000000'; }
 sdk_matrix_feeds_ready() { [[ "${VERIFY_FEEDS_READY:-1}" == 1 ]]; }
+sdk_matrix_feeds_setup() { [[ "$VERIFY_FAIL" != setup ]]; }
 VERIFY_FAIL=
 VERIFY_MAKE_COUNT=0
 VERIFY_COPY_COUNT=0
@@ -127,11 +128,6 @@ run_verify_failure clean
 run_verify_failure make2
 run_verify_failure copy2
 
-cat > "$VERIFY_ROOT/scripts/docker-sdk.sh" <<'FAILSDK'
-#!/bin/sh
-exit 41
-FAILSDK
-chmod +x "$VERIFY_ROOT/scripts/docker-sdk.sh"
 VERIFY_FEEDS_READY=0 VERIFY_FAIL=setup
 if verify_one 24.10 >/dev/null 2>&1; then
 	bad "repro verifier accepted failed initial SDK build"

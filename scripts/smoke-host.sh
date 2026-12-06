@@ -71,6 +71,7 @@ if need flock host-tests "brew install flock (Linux: util-linux)"; then
 	run_test test_password_prompt_echo "$ROOT/tests/test_password_prompt_echo.sh"
 	run_test test_sdk_matrix_digests "$ROOT/tests/test_sdk_matrix_digests.sh"
 	run_test test_sdk_matrix_release_inputs "$ROOT/tests/test_sdk_matrix_release_inputs.sh"
+	run_test test_release_preflight "$ROOT/tests/test_release_preflight.sh"
 	run_test test_reproducible_build_contract "$ROOT/tests/test_reproducible_build_contract.sh"
 	run_test test_download_gzip_gate "$ROOT/tests/test_download_gzip_gate.sh"
 	run_test test_qemu_net_seed "$ROOT/tests/test_qemu_net_seed.sh"

@@ -5,6 +5,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/sdk-matrix.sh
+source "${ROOT}/scripts/lib/sdk-matrix.sh"
 VERSION="${OWRT_VALIDATE_VERSION:-24.10}"
 FEED_URL="${USRMANAGE_FEED_BASE_URL:-https://lucas-albers-lz4.github.io/usrmanage-packages}"
 IMG_RELEASE=""
@@ -34,6 +36,14 @@ case "$VERSION" in
 	25.12) IMG_RELEASE="25.12.5" ;;
 	*) echo "unsupported version: $VERSION" >&2; exit 1 ;;
 esac
+
+# The release job checks out the tag before setting USRMANAGE_RELEASE_TAG.
+expected_packages=()
+if [[ -n "${USRMANAGE_RELEASE_TAG:-}" ]]; then
+	expected_usrmanage="$(sdk_matrix_expected_package_version usrmanage)"
+	expected_luci="$(sdk_matrix_expected_package_version luci-app-usrmanage)"
+	expected_packages=(--expect-usrmanage "$expected_usrmanage" --expect-luci "$expected_luci")
+fi
 
 IMG="${ROOT}/lab/images/openwrt-x86-64-${IMG_RELEASE}.img"
 [[ -f "$IMG" ]] || {
@@ -68,6 +78,6 @@ trap cleanup EXIT
 
 "${ROOT}/scripts/qemu-wait-guest.sh"
 export USRMANAGE_FEED_BASE_URL="$FEED_URL"
-"${ROOT}/scripts/qemu-install-from-feed.sh" --version "$VERSION"
+"${ROOT}/scripts/qemu-install-from-feed.sh" --version "$VERSION" "${expected_packages[@]}"
 
 echo "== feed smoke passed: ${VERSION} ==" >&2

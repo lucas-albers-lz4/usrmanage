@@ -26,8 +26,9 @@ services:
   # *.so* libs are copied, so root is not needed).
   sdk-export:
     image: ${OWRT_SDK_IMAGE:-ghcr.io/openwrt/sdk:x86-64-24.10.8}
+    network_mode: none
     volumes:
-      - ${OWRT_SDK_VOLUME:-openwrt_sdk_x86_64_24_10_8}:/builder
+      - ${OWRT_SDK_VOLUME:-openwrt_sdk_x86_64_24_10_8}:/builder:ro
     working_dir: /builder
     environment:
       - TERM=dumb
