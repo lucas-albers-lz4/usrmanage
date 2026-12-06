@@ -25,9 +25,10 @@ const policySuccess = src.indexOf("ui.addNotification(null, E('p', {}, _('Passwo
 const policySave = policyStart >= 0 && policySuccess > policyStart
 	? src.slice(policyStart, policySuccess)
 	: '';
-if (!/if\s*\(!res\s*\|\|\s*res\.ok\s*!==\s*true\)/.test(policySave)
+if (!/validFullPolicyReply\(res\)/.test(policySave)
+	|| !/res\.ok !== undefined && res\.ok !== true/.test(policySave)
 	|| !/notifyMutatorFailure\(res\)/.test(policySave))
-	throw new Error('policy save must treat every non-ok:true reply as failure');
+	throw new Error('policy save must accept a full policy and reject explicit failure');
 if (!/return view\.refreshView\(\);/.test(finish[1]))
 	throw new Error('finishMutator should refresh only after its failure guard');
 if (!/function validBaseReplies\(data\)/.test(src)
