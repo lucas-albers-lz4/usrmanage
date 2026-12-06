@@ -38,7 +38,18 @@ cat > "$TMP/bin/uci" <<'UCI'
 store="${TMP:?}/uci/store"
 mkdir -p "$(dirname "$store")"
 touch "$store"
-while [ "$1" = "-q" ]; do shift; done
+while [ "$1" = "-q" ] || [ "$1" = "-t" ]; do
+	if [ "$1" = "-t" ]; then
+		stage=$2
+		shift 2
+	else
+		shift
+	fi
+done
+if [ -n "${stage:-}" ]; then
+	[ -f "$stage/store" ] || cp "$store" "$stage/store"
+	store="$stage/store"
+fi
 case "$1" in
 	get)
 		key=$2
@@ -59,8 +70,11 @@ case "$1" in
 			END { print k "=" v }
 		' "$store" > "$_tmp" && mv "$_tmp" "$store"
 		;;
-	commit) : > "$TMP/uci/committed" ;;
-	changes) ;;
+	commit)
+		[ "${UCI_FAIL_COMMIT:-0}" != 1 ] || exit 1
+		cp "$store" "$TMP/uci/store"
+		: > "$TMP/uci/committed" ;;
+	changes) [ ! -f "$TMP/uci/pending" ] || cat "$TMP/uci/pending" ;;
 	*) exit 0 ;;
 esac
 UCI
@@ -121,6 +135,17 @@ else
 fi
 [ ! -f "$TMP/uci/committed" ] && ok "failed UCI write does not commit" || bad "failed UCI write still committed"
 unset UCI_FAIL_KEY
+um_policy_load
+[ "$UM_POL_PRESET" = openwrt ] && ok "failed write leaves effective policy unchanged" || bad "failed write changed effective policy"
+um_policy_apply_preset_values strict
+if UCI_FAIL_COMMIT=1 um_with_lock um_policy_save; then bad "commit failure accepted"; else ok "commit failure propagated"; fi
+um_policy_load
+[ "$UM_POL_PRESET" = openwrt ] && ok "failed commit leaves effective policy unchanged" || bad "failed commit changed effective policy"
+printf 'usrmanage.policy.min_length=16\n' > "$TMP/uci/pending"
+um_policy_apply_preset_values strict
+if um_with_lock um_policy_save; then bad "pending changes accepted"; else ok "pending changes preserved"; fi
+[ -s "$TMP/uci/pending" ] || bad "pending changes lost"
+rm -f "$TMP/uci/pending"
 um_policy_apply_preset_values openwrt
 um_with_lock um_policy_save || bad "save openwrt after failed set"
 um_policy_load

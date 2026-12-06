@@ -315,15 +315,24 @@ um_policy_load() {
 
 um_policy_save() {
 	command -v uci >/dev/null 2>&1 || return 1
-	uci -q set usrmanage.policy=usrmanage || return 1
-	uci -q set usrmanage.policy.preset="$UM_POL_PRESET" || return 1
-	uci -q set usrmanage.policy.min_length="$UM_POL_MIN_LENGTH" || return 1
-	uci -q set usrmanage.policy.reject_username="$UM_POL_REJECT_USERNAME" || return 1
-	uci -q set usrmanage.policy.require_lower="$UM_POL_REQUIRE_LOWER" || return 1
-	uci -q set usrmanage.policy.require_upper="$UM_POL_REQUIRE_UPPER" || return 1
-	uci -q set usrmanage.policy.require_digit="$UM_POL_REQUIRE_DIGIT" || return 1
-	uci -q set usrmanage.policy.require_special="$UM_POL_REQUIRE_SPECIAL" || return 1
-	uci -q commit usrmanage
+	# Refuse shared pending changes: they would remain effective after our commit.
+	_pending=$(uci -q changes usrmanage 2>/dev/null) || return 1
+	[ -z "$_pending" ] || return 1
+	_policy_delta=$(mktemp -d "${TMPDIR:-/tmp}/usrmanage-policy.XXXXXX") || return 1
+	(
+		uci -q -t "$_policy_delta" set usrmanage.policy=usrmanage &&
+		uci -q -t "$_policy_delta" set usrmanage.policy.preset="$UM_POL_PRESET" &&
+		uci -q -t "$_policy_delta" set usrmanage.policy.min_length="$UM_POL_MIN_LENGTH" &&
+		uci -q -t "$_policy_delta" set usrmanage.policy.reject_username="$UM_POL_REJECT_USERNAME" &&
+		uci -q -t "$_policy_delta" set usrmanage.policy.require_lower="$UM_POL_REQUIRE_LOWER" &&
+		uci -q -t "$_policy_delta" set usrmanage.policy.require_upper="$UM_POL_REQUIRE_UPPER" &&
+		uci -q -t "$_policy_delta" set usrmanage.policy.require_digit="$UM_POL_REQUIRE_DIGIT" &&
+		uci -q -t "$_policy_delta" set usrmanage.policy.require_special="$UM_POL_REQUIRE_SPECIAL" &&
+		uci -q -t "$_policy_delta" commit usrmanage
+	)
+	_policy_rc=$?
+	rm -rf "$_policy_delta"
+	return "$_policy_rc"
 }
 
 um_policy_bool_json() {
@@ -506,7 +515,9 @@ um_registry_del() {
 	if [ -f "$USRMANAGE_REGISTRY" ]; then
 		(
 			umask 077
-			grep -vx "$_u" "$USRMANAGE_REGISTRY" > "$_tmp" 2>/dev/null || : > "$_tmp"
+			grep -vx "$_u" "$USRMANAGE_REGISTRY" > "$_tmp" 2>/dev/null
+			_rc=$?
+			[ "$_rc" -le 1 ]
 		) || {
 			rm -f "$_tmp"
 			return 1
@@ -1352,11 +1363,18 @@ um_group_entry_del() {
 			return 1
 		fi
 	fi
-	# Strip user from other groups' member lists, then drop private group.
+	# A same-name group can still be the primary group of another account.
+	_keep_group=0
+	if [ -n "$_line" ]; then
+		_gid=$(printf '%s\n' "$_line" | cut -d: -f3)
+		_primary=$(awk -F: -v gid="$_gid" -v u="$_u" '$1 != u && $4 == gid { found=1 } END { print found+0 }' "$USRMANAGE_PASSWD") || return 1
+		[ "$_primary" = 0 ] || _keep_group=1
+	fi
+	# Strip user from all groups and retain a shared primary group.
 	# shellcheck disable=SC2016
-	um_atomic_edit "$USRMANAGE_GROUP" 0644 -v u="$_u" -F: '
+	um_atomic_edit "$USRMANAGE_GROUP" 0644 -v u="$_u" -v keep="$_keep_group" -F: '
 		BEGIN { OFS=":" }
-		$1 == u { next }
+		$1 == u && !keep { next }
 		{
 			n = split($4, a, ",")
 			out = ""
@@ -1761,6 +1779,8 @@ um_cmd_list() {
 	um_cli_require_readable "$USRMANAGE_PASSWD"
 	um_cli_require_readable "$USRMANAGE_SHADOW"
 	um_cli_require_readable "$USRMANAGE_REGISTRY"
+	um_cli_require_readable "$USRMANAGE_GROUP"
+	cat "$USRMANAGE_GROUP" >/dev/null 2>&1 || um_die "error: read_failed"
 	_first=1
 	if [ "$_json" = "1" ]; then
 		printf '{"users":['
@@ -1815,6 +1835,8 @@ um_cmd_show() {
 	um_cli_require_readable "$USRMANAGE_PASSWD"
 	um_cli_require_readable "$USRMANAGE_SHADOW"
 	um_cli_require_readable "$USRMANAGE_REGISTRY"
+	um_cli_require_readable "$USRMANAGE_GROUP"
+	cat "$USRMANAGE_GROUP" >/dev/null 2>&1 || um_die "error: read_failed"
 	um_validate_username "$_name" || um_die "error: invalid_username"
 	um_user_exists "$_name" || um_die "error: not_found"
 	if [ "$_json" = "1" ]; then

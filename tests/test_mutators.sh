@@ -173,7 +173,10 @@ printf 'root:x:0:\nwheel:x:10:ops,audit\n' > "$USRMANAGE_GROUP"
 rm -f "$USRMANAGE_INCOMPLETE"
 : > "$USRMANAGE_AUDIT"
 if (
-	um_registry_del() { return 1; }
+	grep() {
+		if [ "$1" = -vx ] && [ "$3" = "$USRMANAGE_REGISTRY" ]; then return 2; fi
+		command grep "$@"
+	}
 	um_with_lock um_mut_del audit 0
 ) >/dev/null 2>&1; then
 	bad "I5 del should fail when registry_del fails"
@@ -186,6 +189,7 @@ fi
 grep -q 'result=fail' "$USRMANAGE_AUDIT" && grep -q 'reason=registry' "$USRMANAGE_AUDIT" \
 	&& ok "I5 registry failure audited" \
 	|| bad "I5 registry audit: $(tail -3 "$USRMANAGE_AUDIT")"
+grep -qx ops "$USRMANAGE_REGISTRY" && grep -qx audit "$USRMANAGE_REGISTRY" || bad "registry lost entries after filter failure"
 rm -f "$USRMANAGE_INCOMPLETE"
 printf 'ops\n' > "$USRMANAGE_REGISTRY"
 printf 'root:x:0:\nwheel:x:10:ops\n' > "$USRMANAGE_GROUP"
