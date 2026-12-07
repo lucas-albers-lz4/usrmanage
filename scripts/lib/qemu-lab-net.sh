@@ -1,7 +1,7 @@
 # QEMU user-net lab (source from run-openwrt-*-qemu.sh).
 #
 # Recommended: default slirp + guest LAN DHCP + hostfwd:
-#   -nic user,hostfwd=tcp::8080-:80,hostfwd=tcp::2222-:22
+#   -nic user,hostfwd=tcp:127.0.0.1:8080-:80,hostfwd=tcp:127.0.0.1:2222-:22
 #   (image: network.lan.proto=dhcp via qemu-lab-prepare-image.sh)
 
 : "${OWRT_LAB_NET_MODE:=dhcp}"
@@ -9,7 +9,7 @@
 : "${OWRT_LAB_IP:=172.30.77.1}"
 : "${OWRT_LAB_HOST:=172.30.77.15}"
 : "${OWRT_LAB_NETDEV_ID:=net0}"
-: "${OWRT_HOSTFWD_BIND:=}"
+: "${OWRT_HOSTFWD_BIND=127.0.0.1}"
 
 qemu_lab_dhcp_start() {
 	local guest_ip="$1"

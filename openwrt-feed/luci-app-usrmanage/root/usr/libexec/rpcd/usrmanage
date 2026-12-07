@@ -107,6 +107,23 @@ run_cli() {
 	return 0
 }
 
+deny_mutator() {
+	# Only fixed reason tokens and the account name reach the audit helper.
+	(
+		_actor=$(session_actor)
+		if [ "${USRMANAGE_TEST_OVERRIDES:-0}" != 1 ]; then
+			USRMANAGE_LIB_DIR=/usr/lib/usrmanage
+		fi
+		_lib="${USRMANAGE_LIB_DIR:-/usr/lib/usrmanage}/usrmanage-lib.sh"
+		[ -f "$_lib" ] || exit 0
+		# shellcheck disable=SC1090
+		. "$_lib"
+		USRMANAGE_SRC=luci USRMANAGE_ACTOR="$_actor" \
+			um_with_lock um_audit denied "$1" denied "$2"
+	) >/dev/null 2>&1 || true
+	printf '{"ok":false,"error":"%s"}\n' "$2"
+}
+
 password_has_control() {
 	# 0 if the value contains a C0 control char or DEL (#72 P2). Mirrors
 	# um_str_has_control in usrmanage-lib.sh; rejects before the CLI pipe so
@@ -144,9 +161,16 @@ run_password_cli() {
 	# the exact truncation P2 must reject. Extract to a private temp file
 	# instead and read lines: an embedded OR trailing newline in the value
 	# then appears as a second line and is rejected.
-	_pass_file="$(mktemp)"
+	_pass_file="$(mktemp)" || {
+		deny_mutator "$2" password_required
+		return 0
+	}
 	_pass=
-	printf '%s' "$INPUT" | jsonfilter -e '@.password' > "$_pass_file" 2>/dev/null || true
+	if ! printf '%s' "$INPUT" | jsonfilter -e '@.password' > "$_pass_file" 2>/dev/null; then
+		rm -f "$_pass_file"
+		deny_mutator "$2" password_required
+		return 0
+	fi
 	# Sequential reads on ONE fd (luna fold 2026-08-10): a re-opened fd
 	# would re-read line 1, so acceptance would wrongly depend on line 1
 	# having a trailing newline instead of a second line existing. Real
@@ -156,25 +180,27 @@ run_password_cli() {
 	#   embedded "...\n..."      -> 2+ lines
 	exec 3< "$_pass_file"
 	IFS= read -r _pass <&3 || true   # EOF-without-newline: content still in _pass
-	if IFS= read -r _extra <&3; then # genuine second line (empty line = trailing \n)
+	_extra=
+	if IFS= read -r _extra <&3 || [ -n "$_extra" ]; then
 		_pass=
+		_extra=
 		exec 3<&-
 		rm -f "$_pass_file"
-		printf '{"ok":false,"error":"password_control_chars"}\n'
+		deny_mutator "$2" password_control_chars
 		return 0
 	fi
 	exec 3<&-
 	rm -f "$_pass_file"
-	_actor=$(session_actor)
 	if [ -z "$_pass" ]; then
-		printf '{"ok":false,"error":"password_required"}\n'
+		deny_mutator "$2" password_required
 		return 0
 	fi
 	if password_has_control "$_pass"; then
 		_pass=
-		printf '{"ok":false,"error":"password_control_chars"}\n'
+		deny_mutator "$2" password_control_chars
 		return 0
 	fi
+	_actor=$(session_actor)
 	printf '%s\n' "$_pass" | USRMANAGE_SRC=luci USRMANAGE_ACTOR="$_actor" \
 		"$USRMANAGE_BIN" "$@" --password-fd 0 --json || true
 	_pass=
@@ -220,7 +246,7 @@ run_set_policy() {
 				--json
 			;;
 		*)
-			printf '{"ok":false,"error":"invalid_preset"}\n'
+			deny_mutator - invalid_preset
 			;;
 	esac
 }
@@ -333,7 +359,7 @@ case "$1" in
 					;;
 				disable|0|off) run_cli set-luci-login "$_name" --disable --json ;;
 				reset)        run_cli set-luci-login "$_name" --reset --json ;;
-				*)            printf '{"ok":false,"error":"invalid_luci_login_mode"}\n' ;;
+				*)            deny_mutator "$_name" invalid_luci_login_mode ;;
 			esac
 			;;
 			passwd)

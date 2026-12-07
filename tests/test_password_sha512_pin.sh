@@ -225,6 +225,14 @@ case "$(shadow_hash ops)" in
 	"$_orig") ok "tx-rollback: shadow restored to pre-change state" ;;
 	*) bad "tx-rollback: shadow NOT restored (got $(shadow_hash ops), orig $_orig)" ;;
 esac
+[ ! -e "$USRMANAGE_INCOMPLETE" ] && ok "successful rollback clears marker" || bad "marker remained after successful rollback"
+# Simulate a restore failure without touching host files; marker must survive.
+if ( export TMPDIR="$TMP"; um_tx_restore_one() { return 1; }; printf 'FixtureValue9!\n' | um_with_lock um_mut_passwd ops 0 ) >/dev/null 2>&1; then
+	bad "failed rollback reported success"
+fi
+[ -e "$USRMANAGE_INCOMPLETE" ] && ok "failed rollback preserves marker" || bad "failed rollback cleared marker"
+rm -f "$USRMANAGE_INCOMPLETE"
+
 # rc=2 path (CodeRabbit r2 fold): the failure must be audited as
 # password_hash_unverified (denied) — NOT a policy failure, which had already
 # passed before the write.
