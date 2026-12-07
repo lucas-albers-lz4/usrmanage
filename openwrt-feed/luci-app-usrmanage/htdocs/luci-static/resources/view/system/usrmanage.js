@@ -181,6 +181,13 @@ function validBaseReplies(data) {
 
 function hasWriteAcl() {
 	try {
+		if (typeof L.hasViewPermission === 'function') {
+			const permitted = L.hasViewPermission();
+			if (typeof permitted === 'boolean')
+				return permitted;
+		}
+	} catch (e) { /* fall back to other hints */ }
+	try {
 		if (typeof L.hasACLScope === 'function') {
 			const scoped = L.hasACLScope('luci-app-usrmanage', 'write');
 			if (typeof scoped === 'boolean')
@@ -752,7 +759,7 @@ return view.extend({
 								payload.require_digit,
 								payload.require_special
 							).then(function(res) {
-								if (!res || res.ok !== true) {
+								if (!validFullPolicyReply(res) || (res.ok !== undefined && res.ok !== true)) {
 									notifyMutatorFailure(res);
 									return;
 								}

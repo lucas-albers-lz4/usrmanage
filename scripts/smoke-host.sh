@@ -83,6 +83,7 @@ fi
 if need node theme-i18n-parity "install node"; then
 	run_test usrmanage_theme node "$ROOT/tests/usrmanage-theme.test.js"
 	run_test usrmanage_rpc_contract node "$ROOT/tests/usrmanage-rpc-contract.test.js"
+	run_test usrmanage_policy_ui node "$ROOT/tests/usrmanage-policy-ui.test.js"
 	run_test usrmanage_health_refresh node "$ROOT/tests/usrmanage-health-refresh.test.js"
 	run_test usrmanage_i18n node "$ROOT/tests/usrmanage-i18n.test.js"
 	run_test usrmanage_parity node "$ROOT/tests/usrmanage-parity.test.js"
