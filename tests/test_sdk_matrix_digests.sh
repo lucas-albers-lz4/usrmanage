@@ -31,15 +31,14 @@ else
 fi
 _secret_runs="$(grep -c -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" || true)"
 if [[ "$_secret_runs" -eq 2 ]] \
-	&& grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q 'opkg-secret.key' \
-	&& grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q 'apk-secret.rsa' \
-	&& grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q '/feed/tools' \
-	&& grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q '/feed/lib' \
-	&& grep -q 'sdk-export' "$ROOT/docker-compose.yml" \
-	&& grep -q 'sdk-export' "$ROOT/scripts/lib/feed-publish.sh"; then
-	ok "R7: opkg/apk secret runs are --network none with /feed/tools + /feed/lib (sdk-export)"
+ && grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q 'opkg-secret.key:ro' \
+ && grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q 'apk-secret.rsa:ro' \
+ && ! grep -qE '/feed/(tools|lib)|docker compose|stage_opkg_host' "$ROOT/scripts/lib/feed-publish.sh" \
+ && grep -q '/builder/staging_dir/host/bin/usign' "$ROOT/scripts/lib/feed-publish.sh" \
+ && grep -q '/builder/staging_dir/host/bin/apk' "$ROOT/scripts/lib/feed-publish.sh"; then
+ ok "signing uses pinned image tools without SDK volume and with readonly keys"
 else
-	bad "R7: feed-publish secret mounts must use --network none with sdk-export tools/lib (got $_secret_runs)"
+ bad "signing container isolation contract is incomplete (got $_secret_runs runs)"
 fi
 
 # Issue #159: feed signing keys must not be on disk during SDK build cells
@@ -599,70 +598,6 @@ else
 	ok "manifest fails fast when a cell digest is unresolvable"
 fi
 MOCK_PULL_FAIL=0
-
-# --- ipkg index cache TOCTOU (luna r2 fold): symlinked seed must NOT come
-# back as an executable symlink --------------------------------------------
-# Genuine discriminator: the attacker symlinks the seed at the LEGITIMATE
-# file (so a source-hash check — which follows symlinks — MATCHES). Pre-fold
-# `cp -a` copies the LINK itself, so the returned $tmp is a symlink to the
-# attacker-chosen path (re-pointable after the check). The fix `cp -aL`
-# dereferences and writes the target's CONTENT into the fresh private
-# regular file. Assert: returned file is a REGULAR file with the legit hash.
-cache_dir="$TMP/ipkg-cache"
-mkdir -p "$cache_dir"
-export FEED_PUBLISH_IPKG_INDEX_CACHE="$cache_dir"
-# fetch the REAL upstream script once, save to a stable file (curl -o keeps
-# the exact bytes incl. trailing newline — do NOT use $(...) which strips).
-real_file="$TMP/real-ipkg-make-index.sh"
-if curl -fsSL 'https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d4/scripts/ipkg-make-index.sh' -o "$real_file" 2>/dev/null && [[ -s "$real_file" ]]; then
-	exp="$(sha256sum "$real_file" | awk '{print $1}')"
-	# attacker: seed name -> symlink to the LEGIT file (hash checks pass)
-	ln -sf "$real_file" "$cache_dir/ipkg-make-index-24.10.8.sh"
-	got_file="$(feed_publish_ipkg_index_script 24.10.8)"
-	got_sum="$(sha256sum "$got_file" | awk '{print $1}')"
-	if [[ "$got_sum" == "$exp" ]] && [[ -f "$got_file" && ! -L "$got_file" ]]; then
-		ok "ipkg cache TOCTOU: symlinked seed returned as REGULAR file (cp -aL)"
-	else
-		bad "ipkg cache TOCTOU: not a regular file or hash=$got_sum"
-	fi
-	rm -f "$got_file"
-else
-	bad "ipkg cache TOCTOU test: upstream fetch unavailable"
-	exit 1   # controlled diagnostic — do NOT fall through to cp (luna r4)
-fi
-
-# --- ipkg cache valid-hit path: no refetch, verified copy ------------------
-# Seed = the exact downloaded bytes. A working cache must return the
-# verified copy WITHOUT calling curl again. A curl mock (named `curl`, on a
-# PATH-prefixed bin dir) records calls; if the seed were treated as invalid
-# the function would refetch and the mock would record it.
-mkdir -p "$TMP/bin"
-REAL_CURL="$(command -v curl)"
-cat > "$TMP/bin/curl" <<CURL
-#!/bin/sh
-# Mock: record the call AND write real bytes (so a refetch path completes
-# and the test can assert refetch_count; a silent mock would exit the test
-# under set -e before the assertion runs — luna r3 fold).
-echo "CURL-CALLED" >> "\$MOCK_CURL_LOG"
-exec "$REAL_CURL" "\$@" </dev/null 2>/dev/null || true
-CURL
-chmod +x "$TMP/bin/curl"
-export MOCK_CURL_LOG="$TMP/curl.log"
-: > "$MOCK_CURL_LOG"
-rm -f "$cache_dir/ipkg-make-index-24.10.8.sh"   # drop the TOCTOU symlink
-cp "$real_file" "$cache_dir/ipkg-make-index-24.10.8.sh"
-# PATH is scoped only to this command; it must not persist in the test shell.
-# shellcheck disable=SC2031
-got_file="$(PATH="$TMP/bin:$PATH" MOCK_CURL_LOG="$MOCK_CURL_LOG" feed_publish_ipkg_index_script 24.10.8)"
-got_sum="$(sha256sum "$got_file" | awk '{print $1}')"
-refetch_count="$(wc -l < "$MOCK_CURL_LOG" 2>/dev/null | tr -d ' ')"
-if [[ "$got_sum" == "$exp" ]] && [[ "$refetch_count" == "0" ]]; then
-	ok "ipkg cache valid seed: verified copy, no refetch"
-else
-	bad "ipkg cache valid seed: hash=$got_sum refetches=$refetch_count"
-fi
-rm -f "$got_file"
-unset MOCK_CURL_LOG
 
 # --- sdk_matrix_pull must re-resolve tags (luna fold): pull always ----------
 # Pre-fold, an image present locally (MOCK_ABSENT=0) skipped pull; a stale

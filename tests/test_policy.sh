@@ -150,6 +150,17 @@ else
 	bad "strict rejected good password: reason=${UM_POL_FAIL_REASON:-} $(cat "$TMP/pol2.err")"
 fi
 
+# An unterminated second record must not be discarded by read's EOF status.
+printf 'StrictPass12!\ntail' > "$TMP/pol_extra"
+if um_password_capture_fd ops 3 3<"$TMP/pol_extra" 2>/dev/null; then
+	bad "unterminated second record accepted"
+else
+	[ "$UM_POL_FAIL_REASON" = multi_line ] && ok "unterminated second record rejected" || bad "wrong second-record reason"
+fi
+printf 'StrictPass12!' > "$TMP/pol_no_newline"
+um_password_capture_fd ops 3 3<"$TMP/pol_no_newline" 2>/dev/null \
+	&& ok "single unterminated record accepted" || bad "single unterminated record rejected"
+
 # Restore openwrt
 um_policy_apply_preset_values openwrt
 um_with_lock um_policy_save
