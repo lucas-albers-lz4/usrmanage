@@ -89,39 +89,39 @@ pre-emptively rewrite the Makefile unless a reviewer nacks.
 
 ## Prep in this repo
 
-Checklist for a later prep PR (not yet implemented). Keep items unchecked on
-the tracking issue until each lands.
+Phase 1 lands the dual cut and packages CI helpers in this monorepo (no
+OpenWrt PRs yet). Tracker checkboxes on [#213](https://github.com/lucas-albers-lz4/usrmanage/issues/213)
+stay the SoT for what is done.
 
-1. Dual cut (one script with two prefixes, or two scripts):
+1. Dual cut — [`scripts/upstream-cut.sh`](../scripts/upstream-cut.sh):
    - `openwrt-feed/usrmanage/` → `out/upstream/usrmanage/`
    - `openwrt-feed/luci-app-usrmanage/` → `out/upstream/luci-app-usrmanage/`
+   - Flags: `--packages`, `--luci`, `--allow-dirty`, `--replace` (canonical
+     `upstream/usrmanage` / `upstream/luci-app-usrmanage` refs)
 2. Cut behaviour (mirror fwlive `upstream-cut.sh`):
    - Refuse uncommitted edits under the package prefix (`--allow-dirty` to override)
-   - `git subtree split --prefix=openwrt-feed/usrmanage` and
-     `git subtree split --prefix=openwrt-feed/luci-app-usrmanage` onto
-     temporary branches (hard-code both prefixes; do not split the repo root)
-   - Luci: rewrite today’s
-     `include $(TOPDIR)/feeds/luci/luci.mk` to `include ../../luci.mk`;
-     drop the feed-wiring Makefile header comment block
-   - Luci: drop `po/de` (first luci PR is `.pot` only; keep `.po` here for the binary feed)
-   - Luci: **keep** `usrmanage.css` (view loads it)
-   - Rewrite monorepo-only paths in comments (e.g. `openwrt-feed/...` in
-     `APP_VERSION` sync comments in the JS views)
-   - Keep `PKG_VERSION` / `PKG_RELEASE` (lockstep with `APP_VERSION`)
-   - Verify file counts and absence of monorepo-only comment paths
-3. Packages CI helpers: add `test.sh` and/or `test-version.sh` next to the
-   Makefile — the CLI has no `--version` today, so the generic packages
-   version check will need an override or a small `--version` addition.
-4. Luci-shaped copy + `i18n-scan.pl` parity check (see below). Extend POT
-   generation so the upstream bar is met (today’s template is incomplete —
-   see [Luci-shaped copy + POT](#luci-shaped-copy--pot)).
+   - `git subtree split` onto temporary branches; no symlinks; fail closed
+   - Luci: rewrite `include $(TOPDIR)/feeds/luci/luci.mk` → `include ../../luci.mk`;
+     drop feed-wiring header + `SOURCE_DATE_EPOCH` block
+   - Luci: drop `po/de` (first luci PR is `.pot` only; keep `.po` here)
+   - Luci: **keep** `usrmanage.css`
+   - Rewrite `APP_VERSION` sync comments; rewrite `.pot` `#:` refs from
+     package-relative `htdocs/` / `root/` to
+     `applications/luci-app-usrmanage/...`
+   - Packages: export as-is under `admin/usrmanage` shape; include
+     `test-version.sh`
+3. Packages CI: CLI `usrmanage --version` / `-V` prints `UM_VERSION` (lockstep
+   with `PKG_VERSION` / `APP_VERSION`);
+   [`openwrt-feed/usrmanage/test-version.sh`](../openwrt-feed/usrmanage/test-version.sh)
+4. Luci POT bar: menu.d + ACL `description` `#:` refs in the monorepo template
+   (package-relative); host gate
+   [`tests/test_upstream_cut.sh`](../tests/test_upstream_cut.sh) (optional
+   `i18n-scan.pl` msgid parity; `USRMANAGE_I18N_REQUIRE_SCAN=1` fail-closed)
 5. Host gate: `./scripts/smoke-host.sh`. Guest proof when needed:
    `./scripts/qemu-smoke-usrmanage.sh` ([developer/testing.md](developer/testing.md)).
-6. Fork `openwrt/packages` → `lucas-albers-lz4/packages` if missing.
+6. Fork `openwrt/packages` → `lucas-albers-lz4/packages` during Phase 1 prep.
 
 ### Luci-shaped copy + POT
-
-**Phase 1+ only** — `scripts/upstream-cut.sh` is not implemented yet.
 
 **First luci PR only** for the full-tree `rm -rf` below (no Weblate `po/<lang>/`
 yet). After merge, re-cut **must not** wipe locales — see
@@ -137,8 +137,7 @@ set -e
 USRMANAGE=/path/to/usrmanage
 LUCI=/path/to/luci
 
-# Phase 1+: requires scripts/upstream-cut.sh (not in tree yet)
-"$USRMANAGE/scripts/upstream-cut.sh"   # or the luci-only target once implemented
+"$USRMANAGE/scripts/upstream-cut.sh" --luci
 rm -rf "$LUCI/applications/luci-app-usrmanage"
 mkdir -p "$LUCI/applications/luci-app-usrmanage"
 cp -a "$USRMANAGE/out/upstream/luci-app-usrmanage/." \
@@ -150,31 +149,23 @@ diff /tmp/luci-app-usrmanage.pot \
   applications/luci-app-usrmanage/po/templates/luci-app-usrmanage.pot
 ```
 
-The scan is a **parity check**, not a rewrite. The cut should ship a
-luci-shaped `.pot` with `#:` refs under `applications/luci-app-usrmanage/...`.
+The scan is a **parity check**, not a rewrite. The cut ships a luci-shaped
+`.pot` with `#:` refs under `applications/luci-app-usrmanage/...`.
 Do **not** copy a luci-shaped `.pot` back into this monorepo.
 
-**Monorepo POT refs today** are package-relative `#: htdocs/...` only (no
-`#: root/...` yet), not `openwrt-feed/...`. Phase 1 may either keep that shape
-and rewrite refs in the cut, or adopt fwlive-style `openwrt-feed/...` refs plus
-a normalizer — pick one and document it in the cut script.
+**Monorepo POT refs** stay package-relative `#: htdocs/...` and `#: root/...`
+(not `openwrt-feed/...`). The cut rewrites those prefixes to the luci shape.
 
 **Upstream POT bar** (first luci PR / i18n-scan parity): JS `_()` strings
 **and** `#:` refs from `menu.d/*.json` **and** ACL `description` strings from
-`root/usr/share/rpcd/acl.d/luci-app-usrmanage.json` (four descriptions today:
-session, health, diagnostic-rpc, app). **Today’s**
-`po/templates/luci-app-usrmanage.pot` already has the two menu title *msgids*
-via view `_('User Management')` / `_('Device health')`, but does **not** yet
-emit `menu.d` or ACL `#:` refs the way luci `i18n-scan.pl` does for peer apps —
-so a naive `diff` against the scanner will fail until Phase 1 extends POT
-generation. Parity is about **refs + ACL strings**, not merely those two
-title msgids.
+`root/usr/share/rpcd/acl.d/luci-app-usrmanage.json` (four descriptions:
+session, health, diagnostic-rpc, app). Regenerate the monorepo template with
+luci `i18n-scan.pl` against a package-tree copy when available, then strip the
+absolute `applications/...` prefix back to `htdocs/` / `root/`.
 
 Same commit in luci: package tree + refreshed `.pot`.
 
 ### Packages-shaped copy
-
-**Phase 1+ only** — `scripts/upstream-cut.sh` is not implemented yet.
 
 Same fail-closed rule: do not `rm`/`cp` unless the cut succeeded.
 
@@ -183,8 +174,7 @@ set -e
 USRMANAGE=/path/to/usrmanage
 PACKAGES=/path/to/packages
 
-# Phase 1+: requires scripts/upstream-cut.sh (not in tree yet)
-"$USRMANAGE/scripts/upstream-cut.sh"   # or the packages-only target
+"$USRMANAGE/scripts/upstream-cut.sh" --packages
 rm -rf "$PACKAGES/admin/usrmanage"
 mkdir -p "$PACKAGES/admin/usrmanage"
 cp -a "$USRMANAGE/out/upstream/usrmanage/." \
@@ -332,7 +322,8 @@ CodeRabbit or an OpenWrt reviewer shows a nack.
 - [ ] Luci `po/templates` exists today; **Phase 1:** menu.d + ACL `#:` refs and
       ACL description strings complete (see [Luci-shaped copy + POT](#luci-shaped-copy--pot))
 - [ ] ShellCheck clean; ash-safe
-- [ ] Cut scripts green; i18n-scan parity; packages `test-version.sh` or `--version`
+- [x] Cut scripts green; i18n-scan parity; packages `test-version.sh` + `--version`
+  (Phase 1 prep; OpenWrt PRs still open)
 - [ ] Cut from a tip with matching **release** smoke (host + QEMU/feed lab);
       OpenWrt PR body cites the tag/SHA and which jobs passed
 - [ ] Security notes + threat model linked from package description / PR body

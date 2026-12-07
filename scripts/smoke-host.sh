@@ -40,6 +40,13 @@ if need python3 package-layout "install python3"; then
 	run_test package_layout "$ROOT/scripts/smoke-package-layout.sh"
 fi
 
+# Upstream cut (git subtree + archive); needs a clean package tree under openwrt-feed/.
+if need git upstream-cut "install git"; then
+	if need python3 upstream-cut "install python3"; then
+		run_test test_upstream_cut "$ROOT/tests/test_upstream_cut.sh"
+	fi
+fi
+
 if need flock host-tests "brew install flock (Linux: util-linux)"; then
 	run_test test_validators "$ROOT/tests/test_validators.sh"
 	run_test test_mutators "$ROOT/tests/test_mutators.sh"
