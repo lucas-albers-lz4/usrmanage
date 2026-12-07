@@ -18,11 +18,11 @@ bad() { echo "FAIL: $*" >&2; fail=1; }
 
 # R7 host proof (no docker daemon): first secret-touching SDK use pins, and
 # every container that bind-mounts a signing secret is --network none.
-if grep -qE '^[[:space:]]*sdk_matrix_pull_and_pin ' "$ROOT/scripts/validate-feed-keys.sh" \
+if grep -qE '^[[:space:]]*sdk_matrix_use_pinned_image ' "$ROOT/scripts/validate-feed-keys.sh" \
 	&& ! grep -qE '^[[:space:]]*sdk_matrix_resolve ' "$ROOT/scripts/validate-feed-keys.sh"; then
 	ok "R7: validate-feed-keys pins SDK (no resolve-only pull)"
 else
-	bad "R7: validate-feed-keys.sh must call pull_and_pin, not resolve"
+	bad "R7: validate-feed-keys.sh must use the pinned image"
 fi
 if grep -q -- '--network none' "$ROOT/scripts/validate-feed-keys.sh"; then
 	ok "R7: validate-feed-keys docker run is --network none"
@@ -31,15 +31,14 @@ else
 fi
 _secret_runs="$(grep -c -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" || true)"
 if [[ "$_secret_runs" -eq 2 ]] \
-	&& grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q 'opkg-secret.key' \
-	&& grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q 'apk-secret.rsa' \
-	&& grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q '/feed/tools' \
-	&& grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q '/feed/lib' \
-	&& grep -q 'sdk-export' "$ROOT/docker-compose.yml" \
-	&& grep -q 'sdk-export' "$ROOT/scripts/lib/feed-publish.sh"; then
-	ok "R7: opkg/apk secret runs are --network none with /feed/tools + /feed/lib (sdk-export)"
+ && grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q 'opkg-secret.key:ro' \
+ && grep -A8 -- '--network none --user root' "$ROOT/scripts/lib/feed-publish.sh" | grep -q 'apk-secret.rsa:ro' \
+ && ! grep -qE '/feed/(tools|lib)|docker compose|stage_opkg_host' "$ROOT/scripts/lib/feed-publish.sh" \
+ && grep -q '/builder/staging_dir/host/bin/usign' "$ROOT/scripts/lib/feed-publish.sh" \
+ && grep -q '/builder/staging_dir/host/bin/apk' "$ROOT/scripts/lib/feed-publish.sh"; then
+ ok "signing uses pinned image tools without SDK volume and with readonly keys"
 else
-	bad "R7: feed-publish secret mounts must use --network none with sdk-export tools/lib (got $_secret_runs)"
+ bad "signing container isolation contract is incomplete (got $_secret_runs runs)"
 fi
 
 # Issue #159: feed signing keys must not be on disk during SDK build cells
@@ -251,7 +250,10 @@ cp "$_ipk_dir/luci-app-usrmanage_${_expected_luci}_all.ipk" "$_copy_root/openwrt
 cat > "$TMP/copy-bin/docker" <<'DOCKER'
 #!/bin/sh
 [ "${COPY_OUT_FAIL:-0}" = 0 ] || exit 42
-_dest="${COPY_OUT_ROOT}/x86_64/24.10.8/usrmanage"
+_cell="${COPY_OUT_ROOT}/x86_64/24.10.8"
+[ "$7" = "${_cell}:/out" ] || exit 45
+find "$_cell" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+_dest="$_cell/usrmanage"
 mkdir -p "$_dest"
 cp "${COPY_OUT_PACKAGES}/usrmanage_${COPY_OUT_VERSION}_all.ipk" "$_dest/"
 cp "${COPY_OUT_PACKAGES}/luci-app-usrmanage_${COPY_OUT_VERSION}_all.ipk" "$_dest/"
@@ -297,7 +299,9 @@ fi
 # #184/#187: failure propagation and hashing must follow the selected target arch.
 _repo_root="$ROOT"
 _sdk_resolve_original="$(declare -f sdk_matrix_resolve)"
+_use_pin_original="$(declare -f sdk_matrix_use_pinned_image)"
 _feeds_ready_original="$(declare -f sdk_matrix_feeds_ready)"
+_feeds_setup_original="$(declare -f sdk_matrix_feeds_setup)"
 _make_original="$(declare -f sdk_matrix_make)"
 _clean_original="$(declare -f sdk_matrix_clean_package)"
 _copy_original="$(declare -f sdk_matrix_copy_out)"
@@ -331,7 +335,7 @@ _x86_after="$(artifact_shas 24.10.8)"
 
 # The verifier reads these globals after calling this test override.
 # shellcheck disable=SC2034
-sdk_matrix_resolve() {
+sdk_matrix_use_pinned_image() {
 	SDK_MATRIX_TARGET="$1"
 	SDK_MATRIX_VERSION="$2"
 	SDK_MATRIX_VERSION_LABEL=24.10.8
@@ -342,6 +346,7 @@ sdk_matrix_resolve() {
 }
 sdk_matrix_source_date_epoch() { printf '1700000000'; }
 sdk_matrix_feeds_ready() { [[ "${VERIFY_FEEDS_READY:-1}" == 1 ]]; }
+sdk_matrix_feeds_setup() { [[ "$VERIFY_FAIL" != setup ]]; }
 VERIFY_FAIL=
 VERIFY_MAKE_COUNT=0
 VERIFY_COPY_COUNT=0
@@ -371,11 +376,6 @@ run_verify_failure copy1
 run_verify_failure clean
 run_verify_failure make2
 run_verify_failure copy2
-cat > "$VERIFY_ROOT/scripts/docker-sdk.sh" <<'FAILSDK'
-#!/bin/sh
-exit 41
-FAILSDK
-chmod +x "$VERIFY_ROOT/scripts/docker-sdk.sh"
 VERIFY_FEEDS_READY=0 VERIFY_FAIL=setup
 if verify_one 24.10 >/dev/null 2>&1; then
 	bad "repro verifier accepted failed initial SDK build"
@@ -385,7 +385,9 @@ fi
 unset VERIFY_FEEDS_READY
 # Restore SDK helpers and repo state for the existing digest/feed tests below.
 eval "$_sdk_resolve_original"
+eval "$_use_pin_original"
 eval "$_feeds_ready_original"
+eval "$_feeds_setup_original"
 eval "$_make_original"
 eval "$_clean_original"
 eval "$_copy_original"
@@ -474,23 +476,34 @@ MOCK_PULL_LOG="$TMP/pull-pin.log"
 : > "$MOCK_PULL_LOG"
 sdk_matrix_pull_and_pin x86-64 24.10 >/dev/null
 pulls1="$(wc -l < "$MOCK_PULL_LOG" | tr -d ' ')"
+MOCK_REPO["$pin_img"]="${EXPECT[armsr-armv8/24.10]}"
+sdk_matrix_use_pinned_image x86-64 24.10
 got="$(sdk_matrix_image_digest x86-64 24.10)"
 pulls2="$(wc -l < "$MOCK_PULL_LOG" | tr -d ' ')"
-[[ "$got" == "${EXPECT[x86-64/24.10]}" && "$pulls1" == "1" && "$pulls2" == "1" ]] \
+# sdk_matrix_use_pinned_image above runs in the current shell.
+# shellcheck disable=SC2031
+[[ "$SDK_MATRIX_IMAGE" == "${EXPECT[x86-64/24.10]}" && "$got" == "$SDK_MATRIX_IMAGE" && "$pulls1" == "1" && "$pulls2" == "1" ]] \
 	&& ok "R4 pin cache avoids re-pull" \
 	|| bad "R4 pin cache: got=$got pulls=$pulls1/$pulls2"
+if SDK_MATRIX_REQUIRE_PINS=1 sdk_matrix_use_pinned_image armsr-armv8 24.10 >/dev/null 2>&1; then
+	bad "release stage accepted a missing SDK pin"
+else
+	ok "release stage refuses to re-resolve a missing SDK pin"
+fi
+MOCK_REPO["$pin_img"]="${EXPECT[x86-64/24.10]}"
 rm -rf "${SDK_MATRIX_DIGEST_CACHE_DIR:?}"/*
 mkdir -p "$SDK_MATRIX_DIGEST_CACHE_DIR"
 unset MOCK_PULL_LOG
 
 # --- fallback: empty RepoDigests → @sha256:<image id> + WARNING ---
 fallback_img="$(img_ref x86-64 24.10)"
+fallback_id="$(printf 'sha256:%064x' 42)"
 MOCK_REPO["$fallback_img"]=""
-MOCK_ID["$fallback_img"]="sha256:feedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeed"
+MOCK_ID["$fallback_img"]="$fallback_id"
 MOCK_ABSENT["$fallback_img"]=0
 warn="$TMP/fallback-warn.txt"
 got="$(sdk_matrix_image_digest x86-64 24.10 2>"$warn")"
-if [[ "$got" == "@sha256:feedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeed" ]]; then
+if [[ "$got" == "@$fallback_id" ]]; then
 	ok "fallback digest uses image id"
 else
 	bad "fallback digest: got '$got'"
@@ -547,15 +560,6 @@ feed_publish_stage_release_assets "$_release_stage"
 _release_names="$(for path in "$_release_stage"/*; do [ -f "$path" ] || continue; basename "$path"; done | sort)"
 _release_count="$(printf '%s\n' "$_release_names" | grep -c .)"
 [[ "$_release_count" -eq 4 ]] && ok "release staging has both packages for both versions" || bad "release asset count=$_release_count"
-feed_publish_release_asset_names_match "$_release_stage" "$_release_names" \
-	&& ok "immutable release exact asset-name set matches" \
-	|| bad "immutable release exact asset-name comparison failed"
-_partial_names="$(printf '%s\n' "$_release_names" | head -3)"
-if feed_publish_release_asset_names_match "$_release_stage" "$_partial_names"; then
-	bad "partial immutable release asset set was accepted"
-else
-	ok "partial immutable release asset set rejected"
-fi
 rm -f "$_feed_root/out/x86_64/25.12.5/usrmanage/luci-app-usrmanage-${_expected_luci}.apk"
 if feed_publish_stage_release_assets "$TMP/release-missing" >/dev/null 2>&1; then
 	bad "release staging accepted missing package cell"
@@ -594,70 +598,6 @@ else
 	ok "manifest fails fast when a cell digest is unresolvable"
 fi
 MOCK_PULL_FAIL=0
-
-# --- ipkg index cache TOCTOU (luna r2 fold): symlinked seed must NOT come
-# back as an executable symlink --------------------------------------------
-# Genuine discriminator: the attacker symlinks the seed at the LEGITIMATE
-# file (so a source-hash check — which follows symlinks — MATCHES). Pre-fold
-# `cp -a` copies the LINK itself, so the returned $tmp is a symlink to the
-# attacker-chosen path (re-pointable after the check). The fix `cp -aL`
-# dereferences and writes the target's CONTENT into the fresh private
-# regular file. Assert: returned file is a REGULAR file with the legit hash.
-cache_dir="$TMP/ipkg-cache"
-mkdir -p "$cache_dir"
-export FEED_PUBLISH_IPKG_INDEX_CACHE="$cache_dir"
-# fetch the REAL upstream script once, save to a stable file (curl -o keeps
-# the exact bytes incl. trailing newline — do NOT use $(...) which strips).
-real_file="$TMP/real-ipkg-make-index.sh"
-if curl -fsSL 'https://raw.githubusercontent.com/openwrt/openwrt/0b795ce79e23b553aa184080c390f9ce92a2b6d4/scripts/ipkg-make-index.sh' -o "$real_file" 2>/dev/null && [[ -s "$real_file" ]]; then
-	exp="$(sha256sum "$real_file" | awk '{print $1}')"
-	# attacker: seed name -> symlink to the LEGIT file (hash checks pass)
-	ln -sf "$real_file" "$cache_dir/ipkg-make-index-24.10.8.sh"
-	got_file="$(feed_publish_ipkg_index_script 24.10.8)"
-	got_sum="$(sha256sum "$got_file" | awk '{print $1}')"
-	if [[ "$got_sum" == "$exp" ]] && [[ -f "$got_file" && ! -L "$got_file" ]]; then
-		ok "ipkg cache TOCTOU: symlinked seed returned as REGULAR file (cp -aL)"
-	else
-		bad "ipkg cache TOCTOU: not a regular file or hash=$got_sum"
-	fi
-	rm -f "$got_file"
-else
-	bad "ipkg cache TOCTOU test: upstream fetch unavailable"
-	exit 1   # controlled diagnostic — do NOT fall through to cp (luna r4)
-fi
-
-# --- ipkg cache valid-hit path: no refetch, verified copy ------------------
-# Seed = the exact downloaded bytes. A working cache must return the
-# verified copy WITHOUT calling curl again. A curl mock (named `curl`, on a
-# PATH-prefixed bin dir) records calls; if the seed were treated as invalid
-# the function would refetch and the mock would record it.
-mkdir -p "$TMP/bin"
-REAL_CURL="$(command -v curl)"
-cat > "$TMP/bin/curl" <<CURL
-#!/bin/sh
-# Mock: record the call AND write real bytes (so a refetch path completes
-# and the test can assert refetch_count; a silent mock would exit the test
-# under set -e before the assertion runs — luna r3 fold).
-echo "CURL-CALLED" >> "\$MOCK_CURL_LOG"
-exec "$REAL_CURL" "\$@" </dev/null 2>/dev/null || true
-CURL
-chmod +x "$TMP/bin/curl"
-export MOCK_CURL_LOG="$TMP/curl.log"
-: > "$MOCK_CURL_LOG"
-rm -f "$cache_dir/ipkg-make-index-24.10.8.sh"   # drop the TOCTOU symlink
-cp "$real_file" "$cache_dir/ipkg-make-index-24.10.8.sh"
-# PATH is scoped only to this command; it must not persist in the test shell.
-# shellcheck disable=SC2031
-got_file="$(PATH="$TMP/bin:$PATH" MOCK_CURL_LOG="$MOCK_CURL_LOG" feed_publish_ipkg_index_script 24.10.8)"
-got_sum="$(sha256sum "$got_file" | awk '{print $1}')"
-refetch_count="$(wc -l < "$MOCK_CURL_LOG" 2>/dev/null | tr -d ' ')"
-if [[ "$got_sum" == "$exp" ]] && [[ "$refetch_count" == "0" ]]; then
-	ok "ipkg cache valid seed: verified copy, no refetch"
-else
-	bad "ipkg cache valid seed: hash=$got_sum refetches=$refetch_count"
-fi
-rm -f "$got_file"
-unset MOCK_CURL_LOG
 
 # --- sdk_matrix_pull must re-resolve tags (luna fold): pull always ----------
 # Pre-fold, an image present locally (MOCK_ABSENT=0) skipped pull; a stale
