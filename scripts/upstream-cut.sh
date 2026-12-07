@@ -97,6 +97,18 @@ upstream_cut_refuse_overlapping_out() {
 	fi
 }
 
+# Preflight all requested destinations before exporting either target. Each
+# destination must be disjoint from both source packages, including symlinks.
+for target in usrmanage luci-app-usrmanage; do
+	if [[ "$target" == usrmanage && "$DO_PACKAGES" != 1 ]] ||
+	   [[ "$target" == luci-app-usrmanage && "$DO_LUCI" != 1 ]]; then
+		continue
+	fi
+	for source in openwrt-feed/usrmanage openwrt-feed/luci-app-usrmanage; do
+		upstream_cut_refuse_overlapping_out "$OUT_ROOT/$target" "$source"
+	done
+done
+
 # Promote verified temp split onto the canonical branch name.
 upstream_cut_promote_canonical() {
 	local canonical="$1" split_branch="$2" current
@@ -343,11 +355,12 @@ cut_luci() {
 	fi
 
 	# Line-count / luci-shaped ref check for .pot
-	if ! python3 - "$OUT" "$PKG" <<'PY'
+	if ! python3 - "$OUT" "$SPLIT_BRANCH" <<'PY'
+import subprocess
 import sys
 from pathlib import Path
 
-out, pkg = Path(sys.argv[1]), Path(sys.argv[2])
+out, split_branch = Path(sys.argv[1]), sys.argv[2]
 pot = out / 'po/templates/luci-app-usrmanage.pot'
 if not pot.is_file():
     sys.exit(0)
@@ -368,16 +381,20 @@ for line in pot.read_text(encoding='utf-8').splitlines():
         refs.setdefault(path[len(prefix):], []).append(int(lineno))
 for rel in sorted(refs):
     target = out / rel
-    source = pkg / rel
     if not target.is_file():
         bad.append('ref target missing from cut: %s' % rel)
         continue
+    source = subprocess.run(
+        ['git', 'show', f'{split_branch}:{rel}'], capture_output=True
+    )
+    if source.returncode != 0:
+        bad.append('ref target missing from split: %s' % rel)
+        continue
     cut_lines = len(target.read_text(encoding='utf-8', errors='replace').splitlines())
-    if source.is_file():
-        src_lines = len(source.read_text(encoding='utf-8', errors='replace').splitlines())
-        if src_lines != cut_lines:
-            bad.append('referenced file changed line count: %s (%d -> %d)'
-                       % (rel, src_lines, cut_lines))
+    src_lines = len(source.stdout.decode('utf-8', errors='replace').splitlines())
+    if src_lines != cut_lines:
+        bad.append('referenced file changed line count: %s (%d -> %d)'
+                   % (rel, src_lines, cut_lines))
     for n in refs[rel]:
         if n < 1 or n > cut_lines:
             bad.append('ref line out of range: %s:%d (%d lines)' % (rel, n, cut_lines))

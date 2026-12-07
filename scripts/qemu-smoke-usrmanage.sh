@@ -16,6 +16,22 @@ ssh_guest() {
 	ssh "${SSH_OPTS[@]}" "root@${HOST}" "$@"
 }
 
+# Only delete an account that usrmanage recognizes. Never claim an unrelated
+# account or remove an orphaned home whose ownership cannot be established.
+reset_fixture() {
+	local name="$1" account
+	if account="$(ssh_guest "usrmanage show $name --json" 2>/dev/null)"; then
+		printf '%s\n' "$account" | grep -q '"managed":true' \
+			|| die "$name exists outside usrmanage; refusing to claim it"
+		ssh_guest "usrmanage del $name --purge-home" >/dev/null || die "remove managed $name fixture failed"
+	elif ssh_guest "id $name >/dev/null 2>&1"; then
+		die "$name exists outside usrmanage; refusing to claim it"
+	fi
+	if ssh_guest "test -e /home/$name || test -L /home/$name"; then
+		die "/home/$name already exists; refusing to remove an unowned home"
+	fi
+}
+
 echo "== usrmanage QEMU smoke (root@${HOST}:${PORT}) ==" >&2
 
 ssh_guest 'echo connected' >/dev/null 2>&1 \
@@ -40,6 +56,8 @@ ok "usrmanage list"
 # Keep one stable admin so secondary fixture deletion is permitted (last-admin guard).
 # Reuse it on reruns; promote only if a previous interrupted run demoted it.
 if _admin_json="$(ssh_guest 'usrmanage show umadmin --json' 2>/dev/null)"; then
+	printf '%s\n' "$_admin_json" | grep -q '"managed":true' \
+		|| die "umadmin exists outside usrmanage; refusing to claim an unmanaged account"
 	if ! printf '%s' "$_admin_json" | grep -q '"role":"admin"'; then
 		ssh_guest 'usrmanage set-role umadmin --role admin' || die "promote umadmin fixture failed"
 	fi
@@ -54,8 +72,7 @@ else
 fi
 
 # Remove leftovers from an interrupted previous run before recreating the fixture.
-ssh_guest 'usrmanage del umsmoke >/dev/null 2>&1 || true'
-ssh_guest 'rm -rf /home/umsmoke' || die "remove stale umsmoke home failed"
+reset_fixture umsmoke
 printf 'LabPass1!\n' | ssh_guest 'usrmanage add umsmoke --role readonly --password-fd 0' \
 	|| die "usrmanage add readonly failed"
 ok "add umsmoke readonly"
@@ -92,7 +109,7 @@ ok "set-role back to readonly"
 ssh_guest 'usrmanage audit --last 20' | grep -q umsmoke || die "audit missing umsmoke events"
 ok "audit log"
 
-ssh_guest 'usrmanage del umsmoke' || die "del umsmoke failed"
+ssh_guest 'usrmanage del umsmoke --purge-home' || die "del umsmoke failed"
 ssh_guest '! id umsmoke >/dev/null 2>&1' || die "user still present after del"
 ok "del umsmoke"
 
@@ -118,7 +135,7 @@ fi
 
 # Live ubus session revoke (issue #95) — lab-only; passwords never logged.
 # Requires set-luci-login + ubus session login on the guest.
-ssh_guest 'usrmanage del umrev >/dev/null 2>&1 || true'
+reset_fixture umrev
 printf 'LabRevoke1!\n' | ssh_guest 'usrmanage add umrev --role readonly --password-fd 0' \
 	|| die "add umrev failed"
 ok "add umrev for session revoke"
@@ -163,12 +180,12 @@ if printf '%s' '{"username":"umrev","password":"LabRevoke1!"}' | ssh_guest 'ubus
 fi
 ok "post-disable session.login denied (P1)"
 
-ssh_guest 'usrmanage del umrev' || die "del umrev failed"
+ssh_guest 'usrmanage del umrev --purge-home' || die "del umrev failed"
 ok "del umrev"
 
 # P2 (#107): demote admin→readonly with owned LuCI login; new login has no write
 # on luci-app-usrmanage (access-group write probe).
-ssh_guest 'usrmanage del umdemote >/dev/null 2>&1 || true'
+reset_fixture umdemote
 printf 'LabDemote1!\n' | ssh_guest 'usrmanage add umdemote --role admin --password-fd 0' \
 	|| die "add umdemote failed"
 ok "add umdemote admin for demote ACL probe"
@@ -217,7 +234,7 @@ fi
 ok "demote drops luci-app-usrmanage write on re-login (P2)"
 
 ssh_guest 'usrmanage set-luci-login umdemote --disable' || true
-ssh_guest 'usrmanage del umdemote' || die "del umdemote failed"
+ssh_guest 'usrmanage del umdemote --purge-home' || die "del umdemote failed"
 ok "del umdemote"
 
 # Readonly diagnostic observer + admin full ACL probes. Fixture passwords
@@ -250,7 +267,7 @@ _assert_allowed() {
 	fi
 }
 
-ssh_guest 'usrmanage del umobs >/dev/null 2>&1 || true'
+reset_fixture umobs
 printf 'LabObs1!\n' | ssh_guest 'usrmanage add umobs --role readonly --password-fd 0' \
 	|| die "add umobs failed"
 ssh_guest 'usrmanage set-luci-login umobs --enable' \
@@ -327,17 +344,17 @@ fi
 ok "readonly usrmanage.list denied + health allowed over HTTP /ubus"
 
 ssh_guest 'usrmanage set-luci-login umobs --disable' || true
-ssh_guest 'usrmanage del umobs' || die "del umobs failed"
+ssh_guest 'usrmanage del umobs --purge-home' || die "del umobs failed"
 ok "del umobs"
 
 # Admin full (role-locked, no --scope): can uci get wireless; demote → diagnostic.
 # Second admin so last_admin does not abort the demote of umfull below.
-ssh_guest 'usrmanage del umkeep >/dev/null 2>&1 || true'
+reset_fixture umkeep
 printf 'LabKeep1!\n' | ssh_guest 'usrmanage add umkeep --role admin --password-fd 0' \
 	|| die "add umkeep failed"
 ok "add umkeep (second admin for umfull demote)"
 
-ssh_guest 'usrmanage del umfull >/dev/null 2>&1 || true'
+reset_fixture umfull
 printf 'LabFull1!\n' | ssh_guest 'usrmanage add umfull --role admin --password-fd 0' \
 	|| die "add umfull failed"
 ssh_guest 'usrmanage set-luci-login umfull --enable' \
@@ -360,17 +377,26 @@ ok "admin full can uci.get (role-locked full)"
 # S1 #168: body-derived SID — admin list --all / show / actor attribution.
 # Unmanaged UID>=1000 row for the --all enumeration oracle (not in registry).
 # Stock OpenWrt images often lack adduser/useradd; fall back to passwd/group lines.
-ssh_guest 'sed -i "/^umsysenum:/d" /etc/passwd /etc/group 2>/dev/null; true' || true
-ssh_guest 'if command -v adduser >/dev/null 2>&1; then
-	adduser -u 1999 -D -H -s /bin/false umsysenum
-elif command -v useradd >/dev/null 2>&1; then
-	useradd -u 1999 -M -s /bin/false umsysenum
+ssh_guest 'sh -s' <<'ENUM_FIXTURE' || die "create or reuse marked unmanaged umsysenum failed"
+marker=/etc/usrmanage/qemu-smoke-umsysenum
+if id umsysenum >/dev/null 2>&1; then
+	[ -f "$marker" ] && [ "$(id -u umsysenum)" = 1999 ] || exit 1
 else
-	echo "umsysenum:x:1999:1999:unmanaged:/:/bin/false" >> /etc/passwd
-	echo "umsysenum:x:1999:" >> /etc/group
+	# A group or UID collision is not ours to overwrite.
+	grep -q "^umsysenum:" /etc/group && exit 1
+	awk -F: '$3 == 1999 {found=1} END {exit !found}' /etc/passwd && exit 1
+	(umask 077; : > "$marker") || exit 1
+	if command -v adduser >/dev/null 2>&1; then
+		adduser -u 1999 -D -H -s /bin/false umsysenum || exit 1
+	elif command -v useradd >/dev/null 2>&1; then
+		useradd -u 1999 -M -s /bin/false umsysenum || exit 1
+	else
+		echo "umsysenum:x:1999:1999:unmanaged:/:/bin/false" >> /etc/passwd || exit 1
+		echo "umsysenum:x:1999:" >> /etc/group || exit 1
+	fi
 fi
-grep -q "^umsysenum:x:1999:" /etc/passwd' \
-	|| die "create unmanaged umsysenum failed"
+[ "$(id -u umsysenum)" = 1999 ]
+ENUM_FIXTURE
 ok "unmanaged umsysenum UID 1999 for list --all oracle"
 
 _admin_all="$(ssh_guest "ubus call usrmanage list \"{\\\"ubus_rpc_session\\\":\\\"${_full_sid}\\\",\\\"all\\\":true}\"")" \
@@ -388,13 +414,13 @@ printf '%s' "$_admin_show" | grep -qi access_denied \
 ok "S1: admin show umkeep allowed"
 
 # Actor attribution: delete a throwaway via ubus (must not revoke umfull SID).
-ssh_guest 'usrmanage del umactor >/dev/null 2>&1 || true'
+reset_fixture umactor
 printf 'LabAct1!\n' | ssh_guest 'usrmanage add umactor --role readonly --password-fd 0' \
 	|| die "add umactor for S1 actor probe failed"
 _audit_bytes="$(ssh_guest 'wc -c </var/log/usrmanage/audit.log 2>/dev/null || echo 0')"
 _audit_bytes="$(printf '%s' "$_audit_bytes" | tr -dc '0-9')"
 [ -n "$_audit_bytes" ] || _audit_bytes=0
-ssh_guest "ubus call usrmanage del \"{\\\"ubus_rpc_session\\\":\\\"${_full_sid}\\\",\\\"name\\\":\\\"umactor\\\"}\"" \
+ssh_guest "ubus call usrmanage del \"{\\\"ubus_rpc_session\\\":\\\"${_full_sid}\\\",\\\"name\\\":\\\"umactor\\\",\\\"purge_home\\\":true}\"" \
 	>/dev/null || die "admin del umactor via ubus failed"
 _audit_line="$(ssh_guest "tail -c +$((_audit_bytes + 1)) /var/log/usrmanage/audit.log 2>/dev/null | grep \"user=umactor\" | grep \"actor=umfull\" | tail -n 1 || true")"
 [ -n "$_audit_line" ] \
@@ -405,8 +431,7 @@ ssh_guest "ubus call session get \"{\\\"ubus_rpc_session\\\":\\\"${_full_sid}\\\
 ok "S1: LuCI/ubus mutator audits actor=umfull"
 
 # Readonly observer must not get --all enumeration or show.
-ssh_guest 'usrmanage del umobs >/dev/null 2>&1 || true'
-ssh_guest 'rm -rf /home/umobs' || true
+reset_fixture umobs
 printf 'LabObs1!\n' | ssh_guest 'usrmanage add umobs --role readonly --password-fd 0' \
 	|| die "re-add umobs for S1 failed"
 ssh_guest 'usrmanage set-luci-login umobs --enable' \
@@ -428,9 +453,8 @@ printf '%s' "$_ro_show" | grep -qi 'not_found' \
 	&& die "readonly show must not leak not_found oracle"
 ok "S1: readonly show access_denied (no not_found oracle)"
 ssh_guest 'usrmanage set-luci-login umobs --disable 2>/dev/null || true'
-ssh_guest 'usrmanage del umobs 2>/dev/null || true'
-ssh_guest 'deluser umsysenum 2>/dev/null || userdel umsysenum 2>/dev/null || sed -i "/^umsysenum:/d" /etc/passwd /etc/group 2>/dev/null || true'
-ok "S1: cleaned umobs/umsysenum fixtures"
+ssh_guest 'usrmanage del umobs --purge-home' || die "clean up umobs fixture failed"
+ok "S1: cleaned umobs; retained marked umsysenum fixture"
 
 # Demote full → diagnostic: leftover SID dead; new session has diagnostic ACLs.
 ssh_guest 'usrmanage set-role umfull --role readonly' || die "demote umfull failed"
@@ -449,10 +473,10 @@ _assert_allowed "$(_sid_access "$_full_re_sid" ubus usrmanage health)" "demoted 
 ok "demote from full → diagnostic: add denied, health allowed"
 
 ssh_guest 'usrmanage set-luci-login umfull --disable' || true
-ssh_guest 'usrmanage del umfull' || die "del umfull failed"
+ssh_guest 'usrmanage del umfull --purge-home' || die "del umfull failed"
 ok "del umfull"
 
-ssh_guest 'usrmanage del umkeep' || die "del umkeep failed"
+ssh_guest 'usrmanage del umkeep --purge-home' || die "del umkeep failed"
 ok "del umkeep"
 
 # LuCI assets + ubus
