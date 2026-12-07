@@ -171,12 +171,21 @@ printf '%b\n' "$val"
 JF
 	chmod +x "$TMP/bin/jsonfilter"
 	export USRMANAGE_BIN="$CLI"
+	export USRMANAGE_LIB_DIR="${LIB%/*}"
 
 	_orig=$(shadow_hash)
 	_out=$(sh "$RPCD" call passwd '{"name":"ops","password":"NewSecret1\nBadPass2"}' 2>/dev/null) || true
 	echo "$_out" | grep -q '"ok":false' && ok "rpcd embedded newline ok:false" || bad "rpcd nl json: $_out"
 	echo "$_out" | grep -q 'password_control_chars' && ok "rpcd control error token" || bad "rpcd nl error: $_out"
 	[ "$(shadow_hash)" = "$_orig" ] && ok "rpcd hash unchanged after newline" || bad "rpcd hash changed after newline"
+	grep -q 'denied user=ops actor=testhost src=luci result=denied reason=password_control_chars' "$USRMANAGE_AUDIT" \
+		&& ok "rpcd validation denial audited" || bad "rpcd validation denial was not audited"
+
+	: > "$USRMANAGE_AUDIT"
+	_out=$(sh "$RPCD" call set_policy '{"preset":"invalid"}' 2>/dev/null) || true
+	echo "$_out" | grep -q 'invalid_preset' && ok "rpcd invalid preset reply preserved" || bad "rpcd invalid preset reply"
+	grep -q 'actor=testhost src=luci result=denied reason=invalid_preset' "$USRMANAGE_AUDIT" \
+		&& ok "rpcd invalid preset audited" || bad "rpcd invalid preset was not audited"
 
 	_orig=$(shadow_hash)
 	_out=$(sh "$RPCD" call passwd '{"name":"ops","password":"New\tSecret1"}' 2>/dev/null) || true

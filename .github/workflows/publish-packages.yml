@@ -121,6 +121,8 @@ jobs:
             mkdir -p ".ci-sdk-cache/feeds/$v"
           done
           chmod -R a+rwX .ci-sdk-cache
+          pin_dir="$(mktemp -d "${RUNNER_TEMP}/usrmanage-sdk-pins.XXXXXX")"
+          printf 'SDK_MATRIX_DIGEST_CACHE_DIR=%s\n' "$pin_dir" >> "$GITHUB_ENV"
 
       - name: Build packages (4 cells — x86-64 + armsr-armv8 × 24.10/25.12)
         run: |
@@ -133,7 +135,9 @@ jobs:
           done
 
       - name: Verify reproducible builds (x86-64)
-        run: ./scripts/verify-reproducible-build.sh
+        run: |
+          echo 'SDK_MATRIX_REQUIRE_PINS=1' >> "$GITHUB_ENV"
+          SDK_MATRIX_REQUIRE_PINS=1 ./scripts/verify-reproducible-build.sh
 
       - name: Fix SDK cache permissions
         if: always()
@@ -181,6 +185,16 @@ jobs:
           USRMANAGE_GIT_TAG: ${{ env.USRMANAGE_RELEASE_TAG }}
         run: ./scripts/publish-packages.sh feed-staging
 
+      - name: Stage and preflight release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          staging="${RUNNER_TEMP}/usrmanage-release-assets"
+          # shellcheck source=scripts/lib/feed-publish.sh
+          source ./scripts/lib/feed-publish.sh
+          feed_publish_stage_release_assets "$staging"
+          feed_publish_preflight_release "$USRMANAGE_RELEASE_TAG" "$staging" >/dev/null
+
       - name: Deploy to GitHub Pages (usrmanage-packages)
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
@@ -197,55 +211,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="${USRMANAGE_RELEASE_TAG}"
+          release_tag="${USRMANAGE_RELEASE_TAG}"
           staging="${RUNNER_TEMP}/usrmanage-release-assets"
           # shellcheck source=scripts/lib/feed-publish.sh
           source ./scripts/lib/feed-publish.sh
-          feed_publish_stage_release_assets "$staging"
+          state="$(feed_publish_preflight_release "$release_tag" "$staging")"
           mapfile -t assets < <(find "$staging" -type f | sort)
           if ((${#assets[@]} == 0)); then
             echo "No .ipk/.apk artifacts under out/x86_64/" >&2
             exit 1
           fi
-          printf 'Publishing %s release asset(s) for %s\n' "${#assets[@]}" "$tag"
+          printf 'Publishing %s release asset(s) for %s\n' "${#assets[@]}" "$release_tag"
           printf '  %s\n' "${assets[@]##*/}"
 
           publish_new() {
-            gh release create "$tag" "${assets[@]}" --title "$tag" --generate-notes
+            gh release create "$release_tag" "${assets[@]}" --title "$release_tag" --generate-notes
           }
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            immutable="$(gh release view "$tag" --json isImmutable -q '.isImmutable' 2>/dev/null || echo false)"
-            draft="$(gh release view "$tag" --json isDraft -q '.isDraft')"
-            asset_count="$(gh release view "$tag" --json assets -q '.assets | length')"
-            if [[ "$immutable" == "true" && "$draft" == "false" ]]; then
-              existing_asset_names="$(gh release view "$tag" --json assets -q '.assets[].name')" || {
-                echo "Could not read existing release asset names for $tag" >&2
-                exit 1
-              }
-              if feed_publish_release_asset_names_match "$staging" "$existing_asset_names"; then
-                echo "Release $tag already has the expected package assets; skipping upload." >&2
-                exit 0
-              fi
-              echo "Release $tag is immutable but its asset set does not match the expected build." >&2
-              echo "Expected:" >&2
-              for path in "$staging"/*; do [ -f "$path" ] || continue; basename "$path"; done | sort >&2
-              echo "Existing:" >&2
-              printf '%s\n' "$existing_asset_names" | sort >&2
-              exit 1
-            fi
-            if [[ "$asset_count" -eq 0 ]]; then
-              gh release delete "$tag" --yes
+          case "$state" in
+            absent)
               publish_new
-            else
-              gh release upload "$tag" "${assets[@]}" --clobber
-              if [[ "$draft" == "true" ]]; then
-                gh release edit "$tag" --draft=false
+              ;;
+            immutable)
+              echo "Release $release_tag already has the expected package assets; skipping upload." >&2
+              ;;
+            mutable | draft)
+              gh release upload "$release_tag" "${assets[@]}" --clobber
+              if [[ "$state" == "draft" ]]; then
+                gh release edit "$release_tag" --draft=false
               fi
-            fi
-          else
-            publish_new
-          fi
+              ;;
+            *)
+              echo "Unexpected release state: $state" >&2
+              exit 1
+              ;;
+          esac
 
   # Single-cell QEMU feed smoke: TCG on hosted runners; default OpenWrt 24.10.
   # Tag pushes always smoke; workflow_dispatch can skip via feed_smoke=false.

@@ -96,5 +96,15 @@ else
 	esac
 fi
 
+chmod 0644 "$ETC/users"
+for cmd in list show; do
+	if [ "$cmd" = show ]; then set -- show bob --json; else set -- list --json; fi
+	printf 'root:x:0:\n' > "$TMP/group"
+	if ! run_cli "$@" >"$TMP/out" 2>/dev/null || ! grep -q '"role":"readonly"' "$TMP/out"; then echo "FAIL: $cmd without wheel" >&2; fail=1; fi
+	chmod 000 "$TMP/group"
+	if run_cli "$@" >"$TMP/out" 2>/dev/null || ! grep -q '"error":"read_failed"' "$TMP/out"; then echo "FAIL: $cmd unreadable group" >&2; fail=1; fi
+	rm -f "$TMP/group"
+	if run_cli "$@" >"$TMP/out" 2>/dev/null || ! grep -q '"error":"read_failed"' "$TMP/out"; then echo "FAIL: $cmd missing group" >&2; fail=1; fi
+done
 [ "$fail" -eq 0 ] || exit 1
 echo "read-path tests passed"

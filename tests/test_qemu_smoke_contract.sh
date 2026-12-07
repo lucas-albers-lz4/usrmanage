@@ -44,3 +44,34 @@ fi
 # Do not remove the explicit last-admin guard coverage.
 grep -q 'last-admin guard blocks del umadmin' "$SRC"
 echo "QEMU smoke contract tests passed (static only)"
+
+# Exercise exact package version verification via mocked SSH; the normal
+# installer remains usable without expected versions.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/bin"
+cat > "$work/bin/ssh" <<'SH'
+#!/usr/bin/env bash
+cmd="${*: -1}"
+case "$cmd" in
+  'command -v apk'*) [[ "$MOCK_MANAGER" == apk ]] ;;
+  'opkg status'*)
+    name="${cmd#*\'}"
+    name="${name%\'}"
+    printf 'Package: %s\nStatus: install user installed\nVersion: %s\n' "$name" "$MOCK_VERSION" ;;
+  'apk info --installed '*) [[ "$cmd" == *"=$MOCK_VERSION'" ]] ;;
+  *) : ;;
+esac
+SH
+chmod +x "$work/bin/ssh"
+for manager in opkg apk; do
+  export MOCK_MANAGER="$manager" MOCK_VERSION=1.2.3-r1
+  PATH="$work/bin:$PATH" "$ROOT/scripts/qemu-install-from-feed.sh" --no-smoke \
+    --expect-usrmanage 1.2.3-r1 --expect-luci 1.2.3-r1 >/dev/null 2>&1
+  if PATH="$work/bin:$PATH" "$ROOT/scripts/qemu-install-from-feed.sh" --no-smoke \
+    --expect-usrmanage 1.2.3-r2 --expect-luci 1.2.3-r1 >/dev/null 2>&1; then
+    echo "FAIL: $manager accepted wrong installed version" >&2; exit 1
+  fi
+  PATH="$work/bin:$PATH" "$ROOT/scripts/qemu-install-from-feed.sh" --no-smoke >/dev/null 2>&1
+done
+echo 'feed installed-version tests passed'

@@ -207,20 +207,33 @@ fi
 
 # #191: static host forwarding must target the configured guest IP.
 # shellcheck disable=SC1091
+unset OWRT_HOSTFWD_BIND
 source "$ROOT/scripts/lib/qemu-lab-net.sh"
 OWRT_LAB_NET_MODE=static
 OWRT_LAB_IP=172.30.77.1
 OWRT_LAB_HOST=172.30.77.15
 _nic="$(qemu_lab_nic_user 8080 2222)"
-[[ "$_nic" == *'hostfwd=tcp::8080-172.30.77.1:80'* \
-	&& "$_nic" == *'hostfwd=tcp::2222-172.30.77.1:22'* ]] \
+[[ "$_nic" == *'hostfwd=tcp:127.0.0.1:8080-172.30.77.1:80'* \
+	&& "$_nic" == *'hostfwd=tcp:127.0.0.1:2222-172.30.77.1:22'* ]] \
 	&& ok "static QEMU hostfwd targets OWRT_LAB_IP" \
 	|| bad "static hostfwd missing OWRT_LAB_IP: $_nic"
 OWRT_LAB_NET_MODE=dhcp
 _nic="$(qemu_lab_nic_user 8080 2222)"
-[[ "$_nic" == *'hostfwd=tcp::8080-:80'* ]] \
+[[ "$_nic" == *'hostfwd=tcp:127.0.0.1:8080-:80'* ]] \
 	&& ok "DHCP QEMU hostfwd retains implicit guest target" \
 	|| bad "DHCP hostfwd changed unexpectedly: $_nic"
+
+# An explicit bind override is honored in both network modes (empty means all).
+for OWRT_LAB_NET_MODE in dhcp static; do
+	OWRT_HOSTFWD_BIND=192.0.2.1
+	_nic="$(qemu_lab_nic_user 8080 2222)"
+	[[ "$_nic" == *'hostfwd=tcp:192.0.2.1:8080-'* && "$_nic" == *'hostfwd=tcp:192.0.2.1:2222-'* ]] \
+		&& ok "$OWRT_LAB_NET_MODE explicit bind honored" || bad "override missing: $_nic"
+	OWRT_HOSTFWD_BIND=
+	_nic="$(qemu_lab_nic_user 8080 2222)"
+	[[ "$_nic" == *'hostfwd=tcp::8080-'* ]] \
+		&& ok "$OWRT_LAB_NET_MODE explicit empty bind honored" || bad "empty override missing: $_nic"
+done
 
 # #190: feed smoke stops QEMU before preparing/mounting the image.
 _validate="$ROOT/scripts/validate-feed-smoke.sh"

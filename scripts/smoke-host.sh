@@ -77,7 +77,9 @@ if need flock host-tests "brew install flock (Linux: util-linux)"; then
 	run_test test_password_sha512_pin "$ROOT/tests/test_password_sha512_pin.sh"
 	run_test test_password_prompt_echo "$ROOT/tests/test_password_prompt_echo.sh"
 	run_test test_sdk_matrix_digests "$ROOT/tests/test_sdk_matrix_digests.sh"
+	run_test test_signing_isolation bash "$ROOT/tests/test_signing_isolation.sh"
 	run_test test_sdk_matrix_release_inputs "$ROOT/tests/test_sdk_matrix_release_inputs.sh"
+	run_test test_release_preflight "$ROOT/tests/test_release_preflight.sh"
 	run_test test_reproducible_build_contract "$ROOT/tests/test_reproducible_build_contract.sh"
 	run_test test_download_gzip_gate "$ROOT/tests/test_download_gzip_gate.sh"
 	run_test test_qemu_net_seed "$ROOT/tests/test_qemu_net_seed.sh"
@@ -88,6 +90,7 @@ fi
 if need node theme-i18n-parity "install node"; then
 	run_test usrmanage_theme node "$ROOT/tests/usrmanage-theme.test.js"
 	run_test usrmanage_rpc_contract node "$ROOT/tests/usrmanage-rpc-contract.test.js"
+	run_test usrmanage_policy_ui node "$ROOT/tests/usrmanage-policy-ui.test.js"
 	run_test usrmanage_health_refresh node "$ROOT/tests/usrmanage-health-refresh.test.js"
 	run_test usrmanage_i18n node "$ROOT/tests/usrmanage-i18n.test.js"
 	run_test usrmanage_parity node "$ROOT/tests/usrmanage-parity.test.js"

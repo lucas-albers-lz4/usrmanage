@@ -267,6 +267,9 @@ else
 	ok "registry ownership skip after del (non-root)"
 fi
 grep -qx 'alice' "$USRMANAGE_REGISTRY" && bad "alice still in registry" || ok "registry_del removed alice"
+printf 'last\n' > "$USRMANAGE_REGISTRY"
+um_registry_del last || bad "empty registry filter failed"
+[ ! -s "$USRMANAGE_REGISTRY" ] || bad "last registry entry remains"
 if [ "$fail" -ne 0 ]; then
 	echo "phase1 foundation tests FAILED" >&2
 	exit 1

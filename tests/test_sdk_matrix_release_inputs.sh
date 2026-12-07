@@ -51,6 +51,8 @@ export APK_READER_LOG
 # shellcheck disable=SC2329
 docker() {
 	[ "${APK_READER_FAIL:-0}" = 0 ] || return 44
+	[[ "${*:1:6}" == 'compose run --rm --no-deps -T -v' ]] || return 45
+	[[ "$8" == sdk-export ]] || return 46
 	printf '%s\n%s\n' "$OWRT_SDK_IMAGE" "$OWRT_SDK_VOLUME" >>"$APK_READER_LOG"
 	printf '{"info":{"name":"usrmanage","version":"0.1.17-r1","arch":"all"}}\n'
 }
@@ -74,6 +76,9 @@ else
 	ok "APK metadata reader propagates Docker failure"
 fi
 unset APK_READER_FAIL SDK_MATRIX_TARGET
+grep -A4 '^  sdk-export:$' "$ROOT/docker-compose.yml" | grep -q 'network_mode: none' \
+	&& ok "SDK APK metadata service uses Compose network isolation" \
+	|| bad "SDK APK metadata service requires network_mode: none"
 
 # Replace the SDK metadata reader boundary for the remaining package fixtures.
 # shellcheck disable=SC2329
@@ -128,7 +133,12 @@ cp "$ROOT/openwrt-feed/luci-app-usrmanage/Makefile" "$copy_root/openwrt-feed/luc
 # shellcheck disable=SC2329
 docker() {
 	[ "${COPY_OUT_FAIL:-0}" = 0 ] || return 42
-	local dest="${COPY_OUT_ROOT}/x86_64/24.10.8/usrmanage"
+	local cell="${COPY_OUT_ROOT}/x86_64/24.10.8" dest
+	[[ "$7" == "${cell}:/out" && "$8" == sdk ]] || return 45
+	[[ "${!#}" == "$(id -u):$(id -g)" && "${11}" == *'chown -hR "$2" /out'* ]] || return 46
+	[[ "${11}" == *'find /out -mindepth 1 -maxdepth 1 -exec rm -rf {} +'* ]] || return 47
+	find "$cell" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+	dest="$cell/usrmanage"
 	mkdir -p "$dest"
 	cp "$COPY_OUT_PACKAGES/usrmanage_${COPY_OUT_VERSION}_all.ipk" "$dest/"
 	cp "$COPY_OUT_PACKAGES/luci-app-usrmanage_${COPY_OUT_VERSION}_all.ipk" "$dest/"
@@ -145,6 +155,7 @@ export COPY_OUT_ROOT COPY_OUT_PACKAGES COPY_OUT_VERSION
 	# shellcheck disable=SC1091
 	source "$copy_root/scripts/lib/sdk-matrix.sh"
 	sdk_matrix_resolve x86-64 24.10
+	sdk_matrix_copy_out
 	sdk_matrix_copy_out
 )
 [ ! -e "$copy_root/out/x86_64/24.10.8/usrmanage/stale.ipk" ] \
