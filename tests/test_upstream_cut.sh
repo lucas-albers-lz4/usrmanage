@@ -4,7 +4,7 @@
 # USRMANAGE_I18N_REQUIRE_SCAN=1 to fail closed for release/upstream sign-off.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SOURCE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 I18N_REQUIRE_SCAN="${USRMANAGE_I18N_REQUIRE_SCAN:-0}"
 
 die() { echo "upstream-cut test FAIL: $*" >&2; exit 1; }
@@ -14,31 +14,12 @@ ok() { echo "upstream-cut test OK: $*"; }
 	|| die "USRMANAGE_I18N_REQUIRE_SCAN must be 0 or 1"
 
 CUT_WORK=$(mktemp -d)
-SAVED_PKG=
-SAVED_LUCI=
-if git -C "$ROOT" rev-parse --verify refs/heads/upstream/usrmanage >/dev/null 2>&1; then
-	SAVED_PKG=$(git -C "$ROOT" rev-parse refs/heads/upstream/usrmanage)
-fi
-if git -C "$ROOT" rev-parse --verify refs/heads/upstream/luci-app-usrmanage >/dev/null 2>&1; then
-	SAVED_LUCI=$(git -C "$ROOT" rev-parse refs/heads/upstream/luci-app-usrmanage)
-fi
-cleanup() {
-	rm -rf "$CUT_WORK"
-	# Drop leftover temp cut branches from this test.
-	git -C "$ROOT" for-each-ref --format='%(refname:short)' 'refs/heads/upstream/*-cut-*' \
-		| while read -r b; do git -C "$ROOT" branch -D "$b" >/dev/null 2>&1 || true; done
-	if [ -n "${SAVED_PKG:-}" ]; then
-		git -C "$ROOT" update-ref refs/heads/upstream/usrmanage "$SAVED_PKG" >/dev/null 2>&1 || true
-	else
-		git -C "$ROOT" branch -D upstream/usrmanage >/dev/null 2>&1 || true
-	fi
-	if [ -n "${SAVED_LUCI:-}" ]; then
-		git -C "$ROOT" update-ref refs/heads/upstream/luci-app-usrmanage "$SAVED_LUCI" >/dev/null 2>&1 || true
-	else
-		git -C "$ROOT" branch -D upstream/luci-app-usrmanage >/dev/null 2>&1 || true
-	fi
-}
-trap cleanup EXIT
+trap 'rm -rf "$CUT_WORK"' EXIT
+# A clone keeps the cut's split and recovery refs private to this test.
+ROOT="$CUT_WORK/repo"
+git clone --quiet --shared --no-checkout "$SOURCE_ROOT" "$ROOT"
+git -C "$ROOT" checkout --quiet --detach "$(git -C "$SOURCE_ROOT" rev-parse HEAD)"
+cp "$SOURCE_ROOT/scripts/upstream-cut.sh" "$ROOT/scripts/upstream-cut.sh"
 
 DIRTY_PROBE="$ROOT/openwrt-feed/luci-app-usrmanage/.upstream-cut-dirty-probe-$$"
 echo probe >"$DIRTY_PROBE"
@@ -50,6 +31,17 @@ rm -f "$DIRTY_PROBE"
 grep -q 'uncommitted changes' "$CUT_WORK/dirty.err" \
 	|| die "dirty refuse missing ($(cat "$CUT_WORK/dirty.err"))"
 ok "dirty package tree refuses the cut"
+
+VIEW_PATH=htdocs/luci-static/resources/view/system/usrmanage.js
+VIEW_SOURCE="openwrt-feed/luci-app-usrmanage/$VIEW_PATH"
+printf '\n// Local cut-test edit\n' >> "$ROOT/$VIEW_SOURCE"
+"$ROOT/scripts/upstream-cut.sh" --luci --allow-dirty "$CUT_WORK/allow-dirty" \
+	> "$CUT_WORK/allow-dirty.log" 2>&1 || die "allow-dirty cut failed ($(tail -6 "$CUT_WORK/allow-dirty.log"))"
+if grep -Fq 'Local cut-test edit' "$CUT_WORK/allow-dirty/luci-app-usrmanage/$VIEW_PATH"; then
+	die "allow-dirty exported an uncommitted change"
+fi
+git -C "$ROOT" restore -- "$VIEW_SOURCE"
+ok "allow-dirty verifies the committed source"
 
 if "$ROOT/scripts/upstream-cut.sh" "$CUT_WORK/a" "$CUT_WORK/b" >/dev/null 2>"$CUT_WORK/extra.err"; then
 	die "extra positional must fail"
@@ -108,7 +100,7 @@ find_scanner() {
 	local cand
 	for cand in \
 		"${USRMANAGE_LUCI_SCANNER:-}" \
-		"$ROOT/../luci/build/i18n-scan.pl" \
+		"$SOURCE_ROOT/../luci/build/i18n-scan.pl" \
 		"$HOME/gitroot/luci/build/i18n-scan.pl"
 	do
 		[[ -n "$cand" && -x "$cand" ]] || continue
