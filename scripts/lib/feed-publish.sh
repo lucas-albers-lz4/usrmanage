@@ -124,236 +124,114 @@ feed_publish_stage_release_assets() {
 	}
 }
 
-feed_publish_release_asset_names_match() {
-	local staging="$1" remote_names="$2" expected actual
-	expected="$(for path in "$staging"/*; do [ -f "$path" ] || continue; basename "$path"; done | sort)" || return 1
-	actual="$(printf '%s\n' "$remote_names" | sed '/^$/d' | sort)" || return 1
-	[[ -n "$expected" && "$expected" == "$actual" ]]
-}
-
-# Pinned usign revision for host-side opkg feed signing (no fixed /tmp path; fresh build per call).
-# Resolved via: git ls-remote https://github.com/openwrt/usign master
-USIGN_PIN_SHA='c4c72b1b07945ee192361dc751291a7c98d6adcd'
-
-feed_publish_ensure_usign() {
-	if command -v usign >/dev/null 2>&1; then
+# Run before publishing Pages. A missing release is allowed only on HTTP 404;
+# immutable releases must already contain exactly the bytes we intend to publish.
+feed_publish_preflight_release() (
+	local tag="$1" staging="$2" tmp status rc encoded id immutable draft info
+	tmp="$(mktemp -d)" || return 1
+	trap 'rm -rf "$tmp"' EXIT
+	encoded="$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$tag")" || return 1
+	rc=0
+	gh api --include "repos/{owner}/{repo}/releases/tags/${encoded}" >"$tmp/response" 2>"$tmp/error" || rc=$?
+	status="$(sed -n '1s/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$tmp/response" | tr -d '\r')"
+	if [[ "$status" == 404 ]]; then
+		printf 'absent\n'
 		return 0
 	fi
-	local build_dir rc
-	command -v cmake >/dev/null 2>&1 || {
-		echo "usign build needs cmake (pinned ${USIGN_PIN_SHA}); install cmake or put usign on PATH" >&2
-		return 1
-	}
-	build_dir="$(mktemp -d "${TMPDIR:-/tmp}/usrmanage-usign-build.XXXXXX")" || return 1
-	echo "→ building pinned usign (${USIGN_PIN_SHA}) in ${build_dir}..." >&2
-	rc=0
-	(
-		set -e
-		git init -q "${build_dir}/src"
-		git -C "${build_dir}/src" remote add origin "https://github.com/openwrt/usign.git"
-		git -C "${build_dir}/src" fetch -q --depth 1 origin "${USIGN_PIN_SHA}"
-		git -C "${build_dir}/src" checkout -q "${USIGN_PIN_SHA}"
-		cmake -S "${build_dir}/src" -B "${build_dir}/build" >/dev/null
-		make -C "${build_dir}/build" -j"$(nproc 2>/dev/null || echo 2)" >/dev/null
-		ln -sf "${build_dir}/build/usign" "${build_dir}/usign"
-	) || rc=1
-	if [[ "$rc" -ne 0 ]]; then
-		rm -rf "$build_dir"
-		echo "usign build failed (pinned ${USIGN_PIN_SHA})" >&2
+	if [[ "$rc" != 0 || "$status" != 200 ]]; then
+		echo "release preflight: GitHub API failed (HTTP ${status:-unknown})" >&2
+		cat "$tmp/error" >&2
 		return 1
 	fi
-	export PATH="${build_dir}:${PATH}"
-	command -v usign >/dev/null
-}
+	info="$(python3 - "$tmp/response" <<'PYCODE'
+import json, sys
+from pathlib import Path
 
-feed_publish_ipkg_index_script() {
-	# Fetch ipkg-make-index.sh pinned to a commit SHA and verify its sha256 AFTER fetch,
-	# BEFORE it can execute. A fixed-path cache is used only as a RE-VERIFIED read-only seed;
-	# the returned path is a fresh private mktemp file (caller-owned cleanup, trap RETURN).
-	local ver_label="$1"
-	local cache ref sha_expected tmp actual seed
-	cache="${FEED_PUBLISH_IPKG_INDEX_CACHE:-/tmp/usrmanage-ipkg-make-index}"
-	case "$ver_label" in
-		24.10.8)
-			ref='0b795ce79e23b553aa184080c390f9ce92a2b6d4' # tag v24.10.8
-			sha_expected='f19c5013c38d2dc54a95457dd372cb4b6a077ca6ddf7ef3da982b7b6e49b6d06'
-			;;
-		25.12.5)
-			ref='f0a60eee2fe051741c643ea6118718aae1ef17fb' # tag v25.12.5
-			sha_expected='f19c5013c38d2dc54a95457dd372cb4b6a077ca6ddf7ef3da982b7b6e49b6d06'
-			;;
-		*)
-			echo "ipkg-make-index: unsupported version label: ${ver_label} (24.10.8 / 25.12.5 only)" >&2
-			return 1
-			;;
-	esac
-	tmp="$(mktemp)"
-	seed="${cache}/ipkg-make-index-${ver_label}.sh"
-	if [[ -f "$seed" ]]; then
-		# TOCTOU-closed (luna fold 2026-08-10): hash the COPY, not the
-		# cache — a writable cache or symlink can be swapped between the
-		# source hash and the cp. `cp -aL` DEREFERENCES a symlink seed and
-		# writes the target's CONTENT into the fresh private $tmp regular
-		# file (a bare `cp -a` would copy the link itself, making $tmp a
-		# symlink the refetch could then follow into attacker-chosen
-		# paths). Verify the copy's hash: mismatch => refetch.
-		cp -aL "$seed" "$tmp"
-		actual="$(sha256sum "$tmp" | awk '{print $1}')"
-		if [[ "$actual" == "$sha_expected" ]]; then
-			chmod +x "$tmp"
-			printf '%s' "$tmp"
-			return 0
-		fi
-		echo "ipkg-make-index: cache ${seed} failed re-verification (got ${actual}); refetching pinned ${ref}" >&2
+raw = Path(sys.argv[1]).read_bytes().replace(b'\r\n', b'\n')
+parts = raw.split(b'\n\n', 1)
+if len(parts) != 2:
+    raise SystemExit('release preflight: malformed HTTP response')
+obj = json.loads(parts[1])
+if not isinstance(obj, dict) or type(obj.get('id')) is not int or type(obj.get('immutable')) is not bool or type(obj.get('draft')) is not bool:
+    raise SystemExit('release preflight: missing release metadata')
+print(obj['id'], str(obj['immutable']).lower(), str(obj['draft']).lower())
+PYCODE
+	)" || return 1
+	read -r id immutable draft <<< "$info"
+	if [[ "$draft" == true ]]; then
+		printf 'draft\n'
+		return 0
 	fi
-	if ! curl -fsSL "https://raw.githubusercontent.com/openwrt/openwrt/${ref}/scripts/ipkg-make-index.sh" -o "$tmp"; then
-		rm -f "$tmp"
-		echo "ipkg-make-index: fetch failed (pinned ${ref})" >&2
+	if [[ "$immutable" != true ]]; then
+		printf 'mutable\n'
+		return 0
+	fi
+	if ! gh api --paginate --slurp "repos/{owner}/{repo}/releases/${id}/assets?per_page=100" >"$tmp/assets"; then
+		echo "release preflight: unable to list release assets" >&2
 		return 1
 	fi
-	actual="$(sha256sum "$tmp" | awk '{print $1}')"
-	if [[ "$actual" != "$sha_expected" ]]; then
-		rm -f "$tmp"
-		echo "ipkg-make-index: sha256 mismatch for pinned ${ref} (got ${actual}, want ${sha_expected}); refusing to execute" >&2
-		return 1
-	fi
-	chmod +x "$tmp"
-	printf '%s' "$tmp"
-}
+	if ! python3 - "$staging" "$tmp/assets" <<'PYCODE'
+import hashlib, json, re, sys
+from pathlib import Path
+staging = Path(sys.argv[1])
+pages = json.load(open(sys.argv[2]))
+if not isinstance(pages, list) or any(not isinstance(p, list) for p in pages):
+    raise SystemExit('release preflight: malformed asset list')
+assets = [item for page in pages for item in page]
+expected = {p.name: 'sha256:' + hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in staging.iterdir() if p.is_file()}
+if len(expected) != 4 or len(assets) != len(expected):
+    raise SystemExit('release preflight: immutable asset set differs')
+seen = set()
+for asset in assets:
+    if not isinstance(asset, dict):
+        raise SystemExit('release preflight: malformed asset')
+    name, digest = asset.get('name'), asset.get('digest')
+    if (not isinstance(name, str) or name in seen or name not in expected
+            or asset.get('state') != 'uploaded'
+            or not isinstance(digest, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest)
+            or digest != expected[name]):
+        raise SystemExit('release preflight: immutable asset name, state, or digest differs')
+    seen.add(name)
+print('release preflight: immutable assets match staged SHA-256 digests', file=sys.stderr)
+PYCODE
+	then return 1; fi
+	printf 'immutable\n'
+)
 
-feed_publish_stage_opkg_host() {
-	local pkg_dir="$1" ver_label="$2"
-	local index_script raw mkhash
-	index_script="$(feed_publish_ipkg_index_script "$ver_label")"
-	raw="$(mktemp)"
-	trap 'rm -f "$index_script" "$raw"' RETURN
-	# ipkg-make-index.sh uses $MKHASH sha256 (OpenWrt mkhash), not sha256sum alone.
-	mkhash=""
-	for ver in 25.12 24.10; do
-		sdk_matrix_resolve x86-64 "$ver" 2>/dev/null || continue
-		if sdk_matrix_feeds_ready 2>/dev/null; then
-			mkhash="$(sdk_matrix_export_run sh -c 'test -x /builder/staging_dir/host/bin/mkhash && echo /builder/staging_dir/host/bin/mkhash' 2>/dev/null | tr -d '\r' || true)"
-			[[ -n "$mkhash" ]] && break
-		fi
-	done
-	[[ -n "$mkhash" ]] || mkhash="$(command -v mkhash || true)"
-	if ! ( cd "$pkg_dir" && MKHASH="${mkhash:-mkhash}" "$index_script" . >"$raw" ); then
-		echo "ipkg-make-index failed for ${ver_label}" >&2
-		cat "$raw" >&2
-		rm -f "$raw"
-		return 1
-	fi
-	grep -vE '^(Maintainer|LicenseFiles|Source|SourceName|Require|SourceDateEpoch)' "$raw" > "${pkg_dir}/Packages" || true
-	rm -f "$raw"
-	[[ -s "${pkg_dir}/Packages" ]] || {
-		echo "empty Packages index for ${ver_label}" >&2
-		return 1
-	}
-	gzip -9cn "${pkg_dir}/Packages" > "${pkg_dir}/Packages.gz"
-	feed_publish_ensure_usign || {
-		echo "usign not available (install or run after docker-sdk build)" >&2
-		return 1
-	}
-	usign -S -m "${pkg_dir}/Packages" -s "$OPKG_FEED_SECRET_KEY" -x "${pkg_dir}/Packages.sig"
+# Signing uses tools and libraries from the pinned image, never the writable
+# SDK volume or host PATH. A mutable image tag is not a safe fallback.
+feed_publish_signing_image() {
+	local version_key="$1"
+	sdk_matrix_use_pinned_image x86-64 "$version_key" || return 1
+	printf '%s' "$SDK_MATRIX_IMAGE"
 }
 
 feed_publish_stage_opkg_sdk() {
-	local version_key="$1" pkg_dir="$2"
-	local root key_abs tools_dir
-	root="$(feed_publish_root)"
+	local version_key="$1" pkg_dir="$2" key_abs image
 	pkg_dir="$(feed_publish_abspath "$pkg_dir")"
 	key_abs="$(feed_publish_abspath "$OPKG_FEED_SECRET_KEY")"
-	sdk_matrix_resolve x86-64 "$version_key"
-	# Prefer digest-pinned image from build-time cache when present (R4).
-	if _pin="$(sdk_matrix_read_digest_cache x86-64 "$version_key")"; then
-		SDK_MATRIX_IMAGE="$_pin"
-	fi
-	sdk_matrix_feeds_ready \
-		|| { echo "run docker-sdk.sh build --version ${version_key} before staging opkg feed" >&2; return 1; }
-	# R2: copy signing tools out of the shared /builder volume before mounting secrets.
-	# The SDK's usign/mkhash/apk are runas wrapper scripts: `bin/<tool>` execs
-	# `../lib/ld-linux-x86-64.so.2` with LD_PRELOAD=runas.so against the hidden
-	# real binary `bin/.<tool>.bin`. Export the wrapper into /feed/tools AND the
-	# shared-lib tree into /feed/lib (a sibling mount) so the wrapper's ../lib
-	# resolution survives outside /builder.
-	#
-	# Export uses the dedicated `sdk-export` compose service (SDK volume only,
-	# NO workspace mount) as the invoking uid — the workspace holds the signing
-	# keys, so the export container must never see it. Only world-readable
-	# *.so* libs are copied (the 0600 buildbot-owned meson/ templates are not
-	# needed by the runas wrappers), so root is not required.
-	tools_dir="$(mktemp -d "${TMPDIR:-/tmp}/um-sign-tools.XXXXXX")"
-	lib_dir="$(mktemp -d "${TMPDIR:-/tmp}/um-sign-lib.XXXXXX")"
-	(
-		cd "$root"
-		OWRT_SDK_IMAGE="$SDK_MATRIX_IMAGE" \
-		OWRT_SDK_VOLUME="$SDK_MATRIX_VOLUME" \
-		docker compose run --rm --user "$(id -u):$(id -g)" \
-			-v "${tools_dir}:/feed/tools" \
-			-v "${lib_dir}:/feed/lib" \
-			sdk-export sh -ec '
-				set -e
-				cp -a /builder/staging_dir/host/bin/usign /feed/tools/usign
-				cp -a /builder/staging_dir/host/bin/.usign.bin /feed/tools/.usign.bin
-				cp -a /builder/staging_dir/host/bin/mkhash /feed/tools/mkhash
-				cp -a /builder/staging_dir/host/bin/.mkhash.bin /feed/tools/.mkhash.bin
-				cp -a /builder/scripts/ipkg-make-index.sh /feed/tools/ipkg-make-index.sh
-				cp -a /builder/staging_dir/host/lib/*.so* /feed/lib/
-				chmod a+x /feed/tools/usign /feed/tools/.usign.bin /feed/tools/mkhash /feed/tools/.mkhash.bin /feed/tools/ipkg-make-index.sh
-			'
-	) || {
-		rm -rf "$tools_dir" "$lib_dir"
-		echo "failed to export opkg signing tools from SDK volume" >&2
-		return 1
-	}
-	(
-		cd "$root"
-		# Compose v2 `run` has no --network; use docker run --network none with
-		# the digest-pinned image and exported tools only (no /builder mount).
-		# Tools mount at /feed/tools and libs at /feed/lib (siblings) so the
-		# runas wrapper's ../lib resolution works; pkgdir stays a plain mount.
-		# Guard with `if` so a failed sign still cleans up the temp dirs
-		# (the script runs under `set -e`).
-		if docker run --rm --network none --user root --platform linux/amd64 \
-			-v "${pkg_dir}:/feed/pkgdir" \
-			-v "${key_abs}:/feed/opkg-secret.key:ro" \
-			-v "${tools_dir}:/feed/tools:ro" \
-			-v "${lib_dir}:/feed/lib:ro" \
-			"$SDK_MATRIX_IMAGE" \
-			sh -ec '
-				set -e
-				USIGN=/feed/tools/usign
-				INDEX=/feed/tools/ipkg-make-index.sh
-				MKHASH=/feed/tools/mkhash
-				export PATH="/feed/tools:$PATH"
-				export MKHASH
-				test -x "$USIGN"
-				test -x "$INDEX"
-				test -x "$MKHASH"
-				cd /feed/pkgdir
-				RAW="$(mktemp)"
-				"$INDEX" . >"$RAW"
-				grep -vE "^(Maintainer|LicenseFiles|Source|SourceName|Require|SourceDateEpoch)" "$RAW" > Packages || true
-				rm -f "$RAW"
-				test -s Packages
-				gzip -9cn Packages > Packages.gz
-				if ! "$USIGN" -S -m Packages -s /feed/opkg-secret.key -x Packages.sig; then
-					echo "usign failed: OPKG_FEED_SECRET_KEY must be the full usign secret from:" >&2
-					echo "  usign -G -s opkg-secret.key -p public.key -c \"usrmanage opkg feed\"" >&2
-					echo "(not the apk RSA key; include both comment and base64 lines)" >&2
-					exit 1
-				fi
-			'
-		then
-			rc=0
-		else
-			rc=$?
-		fi
-		exit "$rc"
-	)
-	local rc=$?
-	rm -rf "$tools_dir" "$lib_dir"
-	return "$rc"
+	image="$(feed_publish_signing_image "$version_key")" || return 1
+	docker run --rm --network none --user root --platform linux/amd64 --pull never \
+		-v "${pkg_dir}:/feed/pkgdir" \
+		-v "${key_abs}:/feed/opkg-secret.key:ro" \
+		--entrypoint /bin/sh "$image" -ec '
+			USIGN=/builder/staging_dir/host/bin/usign
+			INDEX=/builder/scripts/ipkg-make-index.sh
+			MKHASH=/builder/staging_dir/host/bin/mkhash
+			export MKHASH
+			test -x "$USIGN"
+			test -x "$INDEX"
+			test -x "$MKHASH"
+			cd /feed/pkgdir
+			RAW="$(mktemp)"
+			trap "rm -f \"$RAW\"" EXIT
+			"$INDEX" . >"$RAW"
+			grep -vE "^(Maintainer|LicenseFiles|Source|SourceName|Require|SourceDateEpoch)" "$RAW" > Packages || true
+			test -s Packages
+			gzip -9cn Packages > Packages.gz
+			"$USIGN" -S -m Packages -s /feed/opkg-secret.key -x Packages.sig
+		'
 }
 
 feed_publish_stage_opkg() {
@@ -379,14 +257,8 @@ feed_publish_stage_opkg() {
 		return 1
 	}
 	pkg_dir="$feed_dir"
-	sdk_matrix_resolve x86-64 "$version_key"
-	if sdk_matrix_feeds_ready 2>/dev/null; then
-		echo "  index+sign via SDK (${SDK_MATRIX_IMAGE})" >&2
-		feed_publish_stage_opkg_sdk "$version_key" "$pkg_dir"
-	else
-		echo "  index+sign on host (no SDK volume)" >&2
-		feed_publish_stage_opkg_host "$pkg_dir" "$ver_label"
-	fi
+	echo "  index+sign via pinned SDK image" >&2
+	feed_publish_stage_opkg_sdk "$version_key" "$pkg_dir"
 }
 
 feed_publish_stage_apk() {
@@ -411,77 +283,20 @@ feed_publish_stage_apk() {
 		echo "APK_FEED_SECRET_KEY must point to RSA private key for apk mkndx --sign" >&2
 		return 1
 	}
-	pkg_dir="$feed_dir"
-	sdk_matrix_resolve x86-64 "$version_key"
-	if _pin="$(sdk_matrix_read_digest_cache x86-64 "$version_key")"; then
-		SDK_MATRIX_IMAGE="$_pin"
-	fi
-	sdk_matrix_feeds_ready \
-		|| { echo "run docker-sdk.sh build --version ${version_key} before staging apk feed" >&2; return 1; }
-	local root key_abs tools_dir lib_dir
-	root="$(feed_publish_root)"
-	pkg_dir="$(feed_publish_abspath "$pkg_dir")"
+	pkg_dir="$(feed_publish_abspath "$feed_dir")"
+	local key_abs image
 	key_abs="$(feed_publish_abspath "$APK_FEED_SECRET_KEY")"
-	# R2: export apk from /builder before mounting the signing secret.
-	# bin/apk is a runas wrapper script: exports `../lib/ld-linux-x86-64.so.2`
-	# with LD_PRELOAD=runas.so against the hidden bin/.apk.bin. Export the
-	# wrapper into /feed/tools AND the shared-lib tree into /feed/lib (a
-	# sibling mount) so ../lib resolution survives. Export uses the dedicated
-	# `sdk-export` compose service (SDK volume only, NO workspace mount) as the
-	# invoking uid; only world-readable *.so* libs are copied, so root is not
-	# required and the signing keys in the workspace are never visible.
-	tools_dir="$(mktemp -d "${TMPDIR:-/tmp}/um-sign-tools.XXXXXX")"
-	lib_dir="$(mktemp -d "${TMPDIR:-/tmp}/um-sign-lib.XXXXXX")"
-	(
-		cd "$root"
-		OWRT_SDK_IMAGE="$SDK_MATRIX_IMAGE" \
-		OWRT_SDK_VOLUME="$SDK_MATRIX_VOLUME" \
-		docker compose run --rm --user "$(id -u):$(id -g)" \
-			-v "${tools_dir}:/feed/tools" \
-			-v "${lib_dir}:/feed/lib" \
-			sdk-export sh -ec '
-				set -e
-				cp -a /builder/staging_dir/host/bin/apk /feed/tools/apk
-				cp -a /builder/staging_dir/host/bin/.apk.bin /feed/tools/.apk.bin
-				cp -a /builder/staging_dir/host/lib/*.so* /feed/lib/
-				chmod a+x /feed/tools/apk /feed/tools/.apk.bin
-			'
-	) || {
-		rm -rf "$tools_dir" "$lib_dir"
-		echo "failed to export apk signing tool from SDK volume" >&2
-		return 1
-	}
-	(
-		cd "$root"
-		# Compose v2 `run` has no --network; use docker run --network none with
-		# the digest-pinned image and exported tools only (no /builder mount).
-		# Tools mount at /feed/tools and libs at /feed/lib (siblings) so the
-		# runas wrapper's ../lib resolution works; pkgdir stays a plain mount.
-		# Guard with `if` so a failed sign still cleans up the temp dirs
-		# (the script runs under `set -e`).
-		if docker run --rm --network none --user root --platform linux/amd64 \
-			-v "${pkg_dir}:/feed/pkgdir" \
-			-v "${key_abs}:/feed/apk-secret.rsa:ro" \
-			-v "${tools_dir}:/feed/tools:ro" \
-			-v "${lib_dir}:/feed/lib:ro" \
-			"$SDK_MATRIX_IMAGE" \
-			sh -ec '
-				set -e
-				APK=/feed/tools/apk
-				test -x "$APK"
-				cd /feed/pkgdir
-				"$APK" mkndx --allow-untrusted --sign /feed/apk-secret.rsa --output packages.adb *.apk
-			'
-		then
-			rc=0
-		else
-			rc=$?
-		fi
-		exit "$rc"
-	)
-	local rc=$?
-	rm -rf "$tools_dir" "$lib_dir"
-	return "$rc"
+	image="$(feed_publish_signing_image "$version_key")" || return 1
+	docker run --rm --network none --user root --platform linux/amd64 --pull never \
+		-v "${pkg_dir}:/feed/pkgdir" \
+		-v "${key_abs}:/feed/apk-secret.rsa:ro" \
+		--entrypoint /bin/sh "$image" -ec '
+			APK=/builder/staging_dir/host/bin/apk
+			test -x "$APK"
+			cd /feed/pkgdir
+			"$APK" mkndx --allow-untrusted --sign /feed/apk-secret.rsa --output packages.adb *.apk
+		'
+
 }
 
 feed_publish_copy_keys() {

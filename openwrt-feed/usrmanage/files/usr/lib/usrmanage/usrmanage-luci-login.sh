@@ -571,7 +571,7 @@ um_rpcd_atomic_replace() {
 	fi
 	_ull_stage=$(mktemp "${_ull_todir}/.usrmanage-rpcd.XXXXXX") || return 1
 	cp "$_ull_from" "$_ull_stage" || { rm -f "$_ull_stage"; return 1; }
-	chmod "$_ull_fmode" "$_ull_stage" 2>/dev/null || true
+	chmod "$_ull_fmode" "$_ull_stage" || { rm -f "$_ull_stage"; return 1; }
 	chown 0:0 "$_ull_stage" 2>/dev/null || true
 	mv "$_ull_stage" "$_ull_to" || { rm -f "$_ull_stage"; return 1; }
 	return 0
@@ -681,16 +681,17 @@ um_luci_login_enable_user() {
 		UM_LUCI_ERR=rpcd_config_failed
 		return 1
 	}
-	[ -f "$_ull_dest" ] || printf '\n' > "$_ull_dest"
 	_ull_work=$(mktemp "${_ull_dir}/.usrmanage-rpcd.XXXXXX") || {
 		UM_LUCI_ERR=rpcd_config_failed
 		return 1
 	}
-	cp "$_ull_dest" "$_ull_work" || {
-		rm -f "$_ull_work"
-		UM_LUCI_ERR=rpcd_config_failed
-		return 1
-	}
+	if [ -f "$_ull_dest" ]; then
+		cp "$_ull_dest" "$_ull_work" || {
+			rm -f "$_ull_work"
+			UM_LUCI_ERR=rpcd_config_failed
+			return 1
+		}
+	fi
 	um_rpcd_append_owned_login "$_ull_work" "$_ull_name" "$_ull_role"
 	um_rpcd_atomic_replace "$_ull_work" "$_ull_dest" || {
 		rm -f "$_ull_work"
@@ -1067,6 +1068,61 @@ um_mut_set_luci_login() {
 	fi
 }
 
+# The queue is written before modifying login records, under the operation lock.
+# Repeated revocation is harmless; removing work only after success makes a
+# crash at any point retryable. The directory is root-owned package state.
+um_migrate_queue_add() {
+	_mq_file="$USRMANAGE_ETC/migration-revoke-pending"
+	_mq_tmp=$(umask 077; mktemp "$USRMANAGE_ETC/.migration-revoke.XXXXXX") || return 1
+	if [ -e "$_mq_file" ]; then
+		if [ ! -f "$_mq_file" ] || [ -L "$_mq_file" ] || ! cat "$_mq_file" > "$_mq_tmp"; then
+			rm -f "$_mq_tmp"
+			return 1
+		fi
+	fi
+	for _mq_user in "$@"; do
+		um_validate_username "$_mq_user" || { rm -f "$_mq_tmp"; return 1; }
+		[ "$_mq_user" != root ] || { rm -f "$_mq_tmp"; return 1; }
+		if grep -Fxq "$_mq_user" "$_mq_tmp"; then
+			continue
+		else
+			[ "$?" -eq 1 ] || { rm -f "$_mq_tmp"; return 1; }
+		fi
+		printf '%s\n' "$_mq_user" >> "$_mq_tmp" || { rm -f "$_mq_tmp"; return 1; }
+	done
+	if ! chmod 0600 "$_mq_tmp" || ! mv "$_mq_tmp" "$_mq_file"; then
+		rm -f "$_mq_tmp"
+		return 1
+	fi
+}
+
+um_migrate_queue_drain() {
+	_mq_file="$USRMANAGE_ETC/migration-revoke-pending"
+	[ -e "$_mq_file" ] || return 0
+	[ -f "$_mq_file" ] && [ ! -L "$_mq_file" ] || return 1
+	_mq_records=$(cat "$_mq_file") || return 1
+	[ -n "$_mq_records" ] || return 0
+	_mq_tmp=$(umask 077; mktemp "$USRMANAGE_ETC/.migration-revoke.XXXXXX") || return 1
+	_mq_failed=0
+	while IFS= read -r _mq_user || [ -n "$_mq_user" ]; do
+		if ! um_validate_username "$_mq_user" || [ "$_mq_user" = root ]; then
+			rm -f "$_mq_tmp"
+			return 1
+		fi
+		if ! um_session_revoke_user "$_mq_user"; then
+			printf '%s\n' "$_mq_user" >> "$_mq_tmp" || { rm -f "$_mq_tmp"; return 1; }
+			_mq_failed=1
+		fi
+	done <<EOF
+$_mq_records
+EOF
+	if ! chmod 0600 "$_mq_tmp" || ! mv "$_mq_tmp" "$_mq_file"; then
+		rm -f "$_mq_tmp"
+		return 1
+	fi
+	[ "$_mq_failed" = 0 ]
+}
+
 um_luci_login_migrate_observer() {
 	# luci-app uci-defaults: rewrite owned logins to role-locked ACL matrices
 	# (readonly→diagnostic, admin→full). Ownership gate only
@@ -1074,7 +1130,10 @@ um_luci_login_migrate_observer() {
 	# Caller should hold um_with_lock. Uses um_tx_*.
 	um_rpcd_config_parsable || return 1
 	um_rpcd_pending_ok || return 1
-	[ -f "$USRMANAGE_RPCD_CONFIG" ] || return 0
+	if [ ! -f "$USRMANAGE_RPCD_CONFIG" ]; then
+		um_migrate_queue_drain
+		return $?
+	fi
 	_uf=$(um_luci_login_sep)
 	_dumpf=$(mktemp "${TMPDIR:-/tmp}/um-obs-mig.XXXXXX") || return 1
 	um_rpcd_login_dump > "$_dumpf" || {
@@ -1087,6 +1146,7 @@ um_luci_login_migrate_observer() {
 		[ -n "${_i:-}" ] || continue
 		[ "$_ru" = "root" ] && continue
 		[ "$_rm" = "1" ] || continue
+		um_validate_username "$_ru" || continue
 		um_is_managed "$_ru" || continue
 		_expect_pass="\$p\$${_ru}"
 		[ "$_rp" = "$_expect_pass" ] || continue
@@ -1106,7 +1166,11 @@ um_luci_login_migrate_observer() {
 		esac
 	done < "$_dumpf"
 	rm -f "$_dumpf"
-	[ "$_need_tx" = "1" ] || return 0
+	[ "$_need_tx" = "1" ] || { um_migrate_queue_drain; return $?; }
+	# Usernames have already passed the managed registry / ownership checks.
+	# Validate again before using the list as queue entries.
+	# shellcheck disable=SC2086
+	um_migrate_queue_add $_changed_users || return 1
 	um_tx_begin
 	_mig_fail=0
 	for _ru in $_changed_users; do
@@ -1119,19 +1183,18 @@ um_luci_login_migrate_observer() {
 		# would restore leftover * / legacy app ACLs (fail-open on upgrade).
 		if ! um_luci_login_sync_acls "$_ru" "$_role"; then
 			um_luci_login_remove_owned_best_effort "$_ru" || true
-			um_session_revoke_user "$_ru" || true
 			um_audit fail "$_ru" fail luci_login_migrate_observer "$_role"
 			_mig_fail=1
 			continue
 		fi
 		if ! um_session_revoke_user "$_ru"; then
 			um_luci_login_remove_owned_best_effort "$_ru" || true
-			um_session_revoke_user "$_ru" || true
 			um_audit fail "$_ru" fail luci_login_migrate_revoke "$_role"
 			_mig_fail=1
 			continue
 		fi
 	done
 	um_tx_commit
+	um_migrate_queue_drain || _mig_fail=1
 	[ "$_mig_fail" = "0" ]
 }

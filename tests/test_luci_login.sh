@@ -95,6 +95,17 @@ printf '%s' "$_perr" | grep -q 'rpcd_pending_changes' && ok "pending disable den
 rm -f "$TMP/bin/uci"
 export PATH="$_oldpath"
 
+# A missing config is first published with restrictive permissions even with
+# a permissive caller umask; existing-file tests below cover preserved modes.
+cp "$USRMANAGE_RPCD_CONFIG" "$TMP/rpcd.saved"
+rm -f "$USRMANAGE_RPCD_CONFIG"
+if (umask 000; um_with_lock um_luci_login_enable_user ops); then
+	[ "$(stat_mode "$USRMANAGE_RPCD_CONFIG")" = 600 ] && ok "new rpcd config mode 0600" || bad "new rpcd config mode"
+else
+	bad "enable with missing rpcd config"
+fi
+cp "$TMP/rpcd.saved" "$USRMANAGE_RPCD_CONFIG"
+
 # enable owned login
 um_with_lock um_mut_set_luci_login ops enable
 [ "$(um_luci_login_state ops)" = "owned" ] && ok "enable → owned" || bad "enable state $(um_luci_login_state ops)"
@@ -944,6 +955,31 @@ if grep -q "option username 'luciadd'" "$USRMANAGE_RPCD_CONFIG" && grep -Fq "lis
 	fi
 else
 	ok "migrate fail-closed dropped luciadd *"
+fi
+
+# A transient revoke outage must retain work after the login is removed.
+cat > "$USRMANAGE_RPCD_CONFIG" <<'EOF'
+config login
+	option username 'luciadd'
+	option password '$p$luciadd'
+	option usrmanage '1'
+	list read '*'
+	list write '*'
+EOF
+if (um_session_revoke_user() { return 1; }; um_with_lock um_luci_login_migrate_observer); then
+	bad "migration must report revoke failure"
+else
+	ok "migration reports transient revoke failure"
+fi
+_mq="$USRMANAGE_ETC/migration-revoke-pending"
+grep -qx luciadd "$_mq" && ok "pending revoke retained" || bad "pending revoke missing"
+[ "$(stat_mode "$_mq")" = 600 ] || bad "pending revoke mode"
+grep -q "option username 'luciadd'" "$USRMANAGE_RPCD_CONFIG" && bad "failed revoke left login" || ok "failed revoke removed owned login"
+: > "$TMP/revoke-retry"
+if (um_session_revoke_user() { printf '%s\n' "$1" >> "$TMP/revoke-retry"; }; um_with_lock um_luci_login_migrate_observer); then
+	grep -qx luciadd "$TMP/revoke-retry" && [ ! -s "$_mq" ] && ok "retry drains pending revoke" || bad "retry missed pending revoke"
+else
+	bad "migration retry failed"
 fi
 
 # --- Login matrix (role × luci opt-in) → rpcd state / ACL shape ---

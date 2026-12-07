@@ -27,11 +27,9 @@ validate_opkg_usign_key() {
 	feed_keys_normalize_usign_keyfile "$public" \
 		|| die "OPKG_FEED_PUBLIC_KEY must be the matching usign public key (public.key from usign -G). Paste both lines or base64-encode the file."
 
-	# R7: pin the SDK digest at first pull *before* mounting the usign secret.
-	# sdk_matrix_resolve alone uses a mutable tag; a moved tag could exfiltrate
-	# OPKG_FEED_SECRET_KEY while a later build records a different digest.
-	sdk_matrix_pull_and_pin x86-64 24.10 >/dev/null \
-		|| die "failed to pull/pin OpenWrt SDK image for usign key check"
+	# R7: use the release build's immutable image for the offline key check.
+	sdk_matrix_use_pinned_image x86-64 24.10 \
+		|| die "failed to resolve pinned OpenWrt SDK image for usign key check"
 
 	local secret_abs public_abs tmpdir
 	secret_abs="$(feed_publish_abspath "$secret")"

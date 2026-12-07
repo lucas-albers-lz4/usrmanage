@@ -1054,7 +1054,10 @@ um_password_capture_fd() {
 		# Non-TTY fd: any second line (even an empty one) means the caller
 		# sent a multi-line value — reject before touching the account.
 		_has_more=0
-		IFS= read -r _rest <&"$_fd" && _has_more=1
+		_rest=
+		if IFS= read -r _rest <&"$_fd" || [ -n "$_rest" ]; then
+			_has_more=1
+		fi
 		_rest=
 		if [ "$_has_more" = "1" ]; then
 			UM_PASSWORD_STAGED=
@@ -2224,6 +2227,7 @@ um_mut_passwd() {
 	um_tx_begin
 	um_password_commit "$_name" || {
 		_rc=$?
+		um_tx_rollback || um_die "error: tx_restore_failed path=$UM_TX_SNAPDIR"
 		um_incomplete_clear
 		# rc=2 = unverifiable hash (weak hash survived the pinned fallback):
 		# report the real reason — policy already passed before the write
