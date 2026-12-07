@@ -105,28 +105,46 @@ sdk_matrix_pull() {
 
 sdk_matrix_pull_and_pin() {
 	# R4: pull the mutable tag once, pin SDK_MATRIX_IMAGE to repo@sha256, cache digest.
-	local target="${1:-x86-64}" version="${2:-24.10}" digest cache
+	local target="${1:-x86-64}" version="${2:-24.10}" digest cache staged
 	sdk_matrix_pull "$target" "$version" || {
 		echo "sdk-matrix: failed to pull ${SDK_MATRIX_IMAGE}" >&2
 		return 1
 	}
 	digest="$(sdk_matrix_inspect_repo_digest "$SDK_MATRIX_IMAGE")" || return 1
 	cache="$(sdk_matrix_digest_cache_path "$target" "$version")"
-	mkdir -p "$(dirname "$cache")"
-	printf '%s\n' "$digest" > "$cache"
-	chmod 0644 "$cache" 2>/dev/null || true
-	SDK_MATRIX_IMAGE="$digest"
+	mkdir -p "$(dirname "$cache")" || return 1
+	staged="$(mktemp "${cache}.XXXXXX")" || return 1
+	if ! printf '%s\n' "$digest" > "$staged" || ! mv -f "$staged" "$cache"; then
+		rm -f "$staged"
+		return 1
+	fi
+	SDK_MATRIX_IMAGE="${digest#@}"
 	printf '%s' "$digest"
 }
 
 sdk_matrix_read_digest_cache() {
-	# Print non-empty cached digest or return 1 (never print empty).
+	# Local image-ID fallback has no repository prefix.
 	local target="$1" version="$2" cache digest
 	cache="$(sdk_matrix_digest_cache_path "$target" "$version")"
 	[[ -f "$cache" ]] || return 1
-	digest="$(tr -d ' \n\r\t' < "$cache")"
-	[[ -n "$digest" ]] || return 1
+	digest="$(cat "$cache")" || return 1
+	[[ "$digest" =~ ^(ghcr\.io/openwrt/sdk)?@sha256:[0-9a-f]{64}$ ]] || return 1
 	printf '%s' "$digest"
+}
+
+sdk_matrix_use_pinned_image() {
+	local target="$1" version="$2" digest cache
+	sdk_matrix_resolve "$target" "$version" || return 1
+	if digest="$(sdk_matrix_read_digest_cache "$target" "$version")"; then
+		SDK_MATRIX_IMAGE="${digest#@}"
+		return 0
+	fi
+	cache="$(sdk_matrix_digest_cache_path "$target" "$version")"
+	if [[ -e "$cache" || "${SDK_MATRIX_REQUIRE_PINS:-0}" == 1 ]]; then
+		echo "sdk-matrix: missing or invalid SDK pin for ${target}/${version}" >&2
+		return 1
+	fi
+	sdk_matrix_pull_and_pin "$target" "$version" >/dev/null
 }
 
 sdk_matrix_image_digest() {
@@ -139,7 +157,8 @@ sdk_matrix_image_digest() {
 		printf '%s' "$digest"
 		return 0
 	fi
-	sdk_matrix_pull_and_pin "$target" "$version"
+	sdk_matrix_use_pinned_image "$target" "$version" || return 1
+	sdk_matrix_read_digest_cache "$target" "$version"
 }
 
 sdk_matrix_validate_target() {
@@ -181,13 +200,13 @@ sdk_matrix_read_apk_metadata() {
 		echo "missing pinned ${target} SDK image for APK metadata validation ($version)" >&2
 		return 1
 	}
-	image="$pin"
+	image="${pin#@}"
 	volume="$(sdk_matrix_volume_name "$target" "$version")"
 	file="$(cd "$(dirname "$file")" && printf '%s/%s' "$(pwd)" "$(basename "$file")")" || return 1
 	(
 		cd "$root"
 		OWRT_SDK_IMAGE="$image" OWRT_SDK_VOLUME="$volume" \
-			docker compose run --rm --no-deps --network none \
+			docker compose run --rm --no-deps -T \
 				-v "${file}:/tmp/usrmanage-package.apk:ro" sdk-export sh -ec '
 				apk=/builder/staging_dir/host/bin/apk
 				[ -x "$apk" ] || { echo "missing SDK apk metadata reader: $apk" >&2; exit 1; }
@@ -338,7 +357,7 @@ sdk_matrix_feeds_ready() {
 		OWRT_SDK_VOLUME="$SDK_MATRIX_VOLUME" \
 		docker compose run --rm \
 			-e "LOCK_SHA=$cur" \
-			-v "${SDK_MATRIX_FEEDS_CACHE}:/builder/feeds" \
+			-v "${SDK_MATRIX_FEEDS_CACHE}:/builder/feeds:ro" \
 			sdk-export sh -ec '
 				test -f /builder/.config || exit 1
 				stamp=/builder/feeds/.usrmanage-feeds.lock.sha
@@ -463,7 +482,7 @@ sdk_matrix_clean_package() {
 }
 
 sdk_matrix_copy_out() {
-	local root out_mount
+	local root dest
 	root="$(sdk_matrix_root)"
 	# Normalize cache vars so the direct `sdk` compose run below binds the same
 	# absolute cache paths as the build path (luna r6).
@@ -471,28 +490,29 @@ sdk_matrix_copy_out() {
 		echo "failed to initialize SDK caches" >&2
 		return 1
 	}
-	out_mount="${root}/out"
-	local dest="${out_mount}/${SDK_MATRIX_PACKAGE_ARCH}/${SDK_MATRIX_VERSION_LABEL}"
-	rm -rf "$dest" || return 1
+	dest="$SDK_MATRIX_OUT_DIR"
+	[[ ! -L "$dest" ]] || return 1
 	mkdir -p "$dest" || return 1
-	(
+	if (
 		cd "$root"
 		OWRT_SDK_IMAGE="$SDK_MATRIX_IMAGE" \
 		OWRT_SDK_VOLUME="$SDK_MATRIX_VOLUME" \
 		OWRT_SDK_DL_CACHE="$SDK_MATRIX_DL_CACHE" \
 		OWRT_SDK_FEEDS_CACHE="$SDK_MATRIX_FEEDS_CACHE" \
-		docker compose run --rm --user root -v "${out_mount}:/out" sdk sh -ec "
-			dest=/out/${SDK_MATRIX_PACKAGE_ARCH}/${SDK_MATRIX_VERSION_LABEL}
-			src=/builder/bin/packages/${SDK_MATRIX_PACKAGE_ARCH}/usrmanage
-			[ -d \"\$src\" ] || { echo \"missing package output: \$src\" >&2; exit 1; }
-			rm -rf \"\$dest\"
-			mkdir -p \"\$dest\"
-			cp -a \"\$src\" \"\$dest/usrmanage\"
-			chmod -R a+rX /out
-		"
-	) || return 1
-	sdk_matrix_validate_package_dir "${dest}/usrmanage" "$SDK_MATRIX_VERSION" || return 1
-	echo "Packages under: ${SDK_MATRIX_OUT_DIR}/" >&2
+		docker compose run --rm --user root -v "${dest}:/out" sdk sh -ec '
+			src=/builder/bin/packages/$1/usrmanage
+			find /out -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+			[ -d "$src" ] || { echo "missing package output: $src" >&2; exit 1; }
+			cp -a "$src" /out/usrmanage
+			chmod -R u+rwX,a+rX /out
+			chown -hR "$2" /out
+		' sh "$SDK_MATRIX_PACKAGE_ARCH" "$(id -u):$(id -g)"
+	) && sdk_matrix_validate_package_dir "${dest}/usrmanage" "$SDK_MATRIX_VERSION"; then
+		echo "Packages under: ${SDK_MATRIX_OUT_DIR}/" >&2
+		return 0
+	fi
+	rm -rf "$dest" || echo "could not clear failed SDK export: $dest" >&2
+	return 1
 }
 
 sdk_matrix_print_row() {

@@ -124,12 +124,80 @@ feed_publish_stage_release_assets() {
 	}
 }
 
-feed_publish_release_asset_names_match() {
-	local staging="$1" remote_names="$2" expected actual
-	expected="$(for path in "$staging"/*; do [ -f "$path" ] || continue; basename "$path"; done | sort)" || return 1
-	actual="$(printf '%s\n' "$remote_names" | sed '/^$/d' | sort)" || return 1
-	[[ -n "$expected" && "$expected" == "$actual" ]]
-}
+# Run before publishing Pages. A missing release is allowed only on HTTP 404;
+# immutable releases must already contain exactly the bytes we intend to publish.
+feed_publish_preflight_release() (
+	local tag="$1" staging="$2" tmp status rc encoded id immutable draft info
+	tmp="$(mktemp -d)" || return 1
+	trap 'rm -rf "$tmp"' EXIT
+	encoded="$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$tag")" || return 1
+	rc=0
+	gh api --include "repos/{owner}/{repo}/releases/tags/${encoded}" >"$tmp/response" 2>"$tmp/error" || rc=$?
+	status="$(sed -n '1s/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$tmp/response" | tr -d '\r')"
+	if [[ "$status" == 404 ]]; then
+		printf 'absent\n'
+		return 0
+	fi
+	if [[ "$rc" != 0 || "$status" != 200 ]]; then
+		echo "release preflight: GitHub API failed (HTTP ${status:-unknown})" >&2
+		cat "$tmp/error" >&2
+		return 1
+	fi
+	info="$(python3 - "$tmp/response" <<'PYCODE'
+import json, sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes().replace(b'\r\n', b'\n')
+parts = raw.split(b'\n\n', 1)
+if len(parts) != 2:
+    raise SystemExit('release preflight: malformed HTTP response')
+obj = json.loads(parts[1])
+if not isinstance(obj, dict) or type(obj.get('id')) is not int or type(obj.get('immutable')) is not bool or type(obj.get('draft')) is not bool:
+    raise SystemExit('release preflight: missing release metadata')
+print(obj['id'], str(obj['immutable']).lower(), str(obj['draft']).lower())
+PYCODE
+	)" || return 1
+	read -r id immutable draft <<< "$info"
+	if [[ "$draft" == true ]]; then
+		printf 'draft\n'
+		return 0
+	fi
+	if [[ "$immutable" != true ]]; then
+		printf 'mutable\n'
+		return 0
+	fi
+	if ! gh api --paginate --slurp "repos/{owner}/{repo}/releases/${id}/assets?per_page=100" >"$tmp/assets"; then
+		echo "release preflight: unable to list release assets" >&2
+		return 1
+	fi
+	if ! python3 - "$staging" "$tmp/assets" <<'PYCODE'
+import hashlib, json, re, sys
+from pathlib import Path
+staging = Path(sys.argv[1])
+pages = json.load(open(sys.argv[2]))
+if not isinstance(pages, list) or any(not isinstance(p, list) for p in pages):
+    raise SystemExit('release preflight: malformed asset list')
+assets = [item for page in pages for item in page]
+expected = {p.name: 'sha256:' + hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in staging.iterdir() if p.is_file()}
+if len(expected) != 4 or len(assets) != len(expected):
+    raise SystemExit('release preflight: immutable asset set differs')
+seen = set()
+for asset in assets:
+    if not isinstance(asset, dict):
+        raise SystemExit('release preflight: malformed asset')
+    name, digest = asset.get('name'), asset.get('digest')
+    if (not isinstance(name, str) or name in seen or name not in expected
+            or asset.get('state') != 'uploaded'
+            or not isinstance(digest, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest)
+            or digest != expected[name]):
+        raise SystemExit('release preflight: immutable asset name, state, or digest differs')
+    seen.add(name)
+print('release preflight: immutable assets match staged SHA-256 digests', file=sys.stderr)
+PYCODE
+	then return 1; fi
+	printf 'immutable\n'
+)
 
 # Pinned usign revision for host-side opkg feed signing (no fixed /tmp path; fresh build per call).
 # Resolved via: git ls-remote https://github.com/openwrt/usign master
@@ -230,7 +298,7 @@ feed_publish_stage_opkg_host() {
 	# ipkg-make-index.sh uses $MKHASH sha256 (OpenWrt mkhash), not sha256sum alone.
 	mkhash=""
 	for ver in 25.12 24.10; do
-		sdk_matrix_resolve x86-64 "$ver" 2>/dev/null || continue
+		sdk_matrix_use_pinned_image x86-64 "$ver" 2>/dev/null || continue
 		if sdk_matrix_feeds_ready 2>/dev/null; then
 			mkhash="$(sdk_matrix_export_run sh -c 'test -x /builder/staging_dir/host/bin/mkhash && echo /builder/staging_dir/host/bin/mkhash' 2>/dev/null | tr -d '\r' || true)"
 			[[ -n "$mkhash" ]] && break
@@ -263,11 +331,7 @@ feed_publish_stage_opkg_sdk() {
 	root="$(feed_publish_root)"
 	pkg_dir="$(feed_publish_abspath "$pkg_dir")"
 	key_abs="$(feed_publish_abspath "$OPKG_FEED_SECRET_KEY")"
-	sdk_matrix_resolve x86-64 "$version_key"
-	# Prefer digest-pinned image from build-time cache when present (R4).
-	if _pin="$(sdk_matrix_read_digest_cache x86-64 "$version_key")"; then
-		SDK_MATRIX_IMAGE="$_pin"
-	fi
+	sdk_matrix_use_pinned_image x86-64 "$version_key" || return 1
 	sdk_matrix_feeds_ready \
 		|| { echo "run docker-sdk.sh build --version ${version_key} before staging opkg feed" >&2; return 1; }
 	# R2: copy signing tools out of the shared /builder volume before mounting secrets.
@@ -379,10 +443,12 @@ feed_publish_stage_opkg() {
 		return 1
 	}
 	pkg_dir="$feed_dir"
-	sdk_matrix_resolve x86-64 "$version_key"
-	if sdk_matrix_feeds_ready 2>/dev/null; then
+	if sdk_matrix_use_pinned_image x86-64 "$version_key" && sdk_matrix_feeds_ready 2>/dev/null; then
 		echo "  index+sign via SDK (${SDK_MATRIX_IMAGE})" >&2
 		feed_publish_stage_opkg_sdk "$version_key" "$pkg_dir"
+	elif [[ "${SDK_MATRIX_REQUIRE_PINS:-0}" == 1 ]]; then
+		echo "release requires the pinned SDK for opkg feed staging" >&2
+		return 1
 	else
 		echo "  index+sign on host (no SDK volume)" >&2
 		feed_publish_stage_opkg_host "$pkg_dir" "$ver_label"
@@ -412,10 +478,7 @@ feed_publish_stage_apk() {
 		return 1
 	}
 	pkg_dir="$feed_dir"
-	sdk_matrix_resolve x86-64 "$version_key"
-	if _pin="$(sdk_matrix_read_digest_cache x86-64 "$version_key")"; then
-		SDK_MATRIX_IMAGE="$_pin"
-	fi
+	sdk_matrix_use_pinned_image x86-64 "$version_key" || return 1
 	sdk_matrix_feeds_ready \
 		|| { echo "run docker-sdk.sh build --version ${version_key} before staging apk feed" >&2; return 1; }
 	local root key_abs tools_dir lib_dir

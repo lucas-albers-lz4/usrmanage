@@ -58,23 +58,19 @@ verify_one() {
 	local version_key="$1" label map1 map2
 	sdk_matrix_validate_version "$version_key" || return 1
 	sdk_matrix_validate_target "$TARGET" || return 1
-	sdk_matrix_resolve "$TARGET" "$version_key" || return 1
+	sdk_matrix_use_pinned_image "$TARGET" "$version_key" || return 1
 	label="$SDK_MATRIX_VERSION_LABEL"
 
 	export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(sdk_matrix_source_date_epoch)}"
 	echo "== reproducible build: ${version_key} (${label}) SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} ==" >&2
 
 	if ! sdk_matrix_feeds_ready 2>/dev/null; then
-		echo "→ initial build (feeds setup)..." >&2
-		"${ROOT}/scripts/docker-sdk.sh" build --target "$TARGET" --version "$version_key" || {
-			echo "initial build failed for ${version_key}" >&2
-			return 1
-		}
-	else
-		echo "→ build pass 1..." >&2
-		sdk_matrix_make || { echo "build pass 1 failed for ${version_key}" >&2; return 1; }
-		sdk_matrix_copy_out || { echo "copy-out pass 1 failed for ${version_key}" >&2; return 1; }
+		echo "→ feeds setup..." >&2
+		sdk_matrix_feeds_setup || { echo "feeds setup failed for ${version_key}" >&2; return 1; }
 	fi
+	echo "→ build pass 1..." >&2
+	sdk_matrix_make || { echo "build pass 1 failed for ${version_key}" >&2; return 1; }
+	sdk_matrix_copy_out || { echo "copy-out pass 1 failed for ${version_key}" >&2; return 1; }
 
 	map1="$(artifact_shas "$label")" || {
 		echo "no artifacts after pass 1 for ${label}" >&2
