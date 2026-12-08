@@ -3,6 +3,7 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI="$ROOT/openwrt-feed/usrmanage/files/usr/sbin/usrmanage"
+. "$ROOT/tests/lib.sh"
 TMP=$(mktemp -d)
 trap 'chmod -R u+rwx "$TMP" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 
@@ -106,5 +107,37 @@ for cmd in list show; do
 	rm -f "$TMP/group"
 	if run_cli "$@" >"$TMP/out" 2>/dev/null || ! grep -q '"error":"read_failed"' "$TMP/out"; then echo "FAIL: $cmd missing group" >&2; fail=1; fi
 done
+
+# Missing audit logs are ordinary after reboot. A caller without write access
+# gets a structured read error, while a privileged read initializes only the log.
+mv "$LOG/audit.log" "$TMP/audit.saved"
+chmod 0555 "$LOG"
+if _audit=$(run_cli audit --json 2>"$TMP/audit-create.err") || [ "$_audit" != '{"ok":false,"error":"read_failed"}' ]; then
+	echo "FAIL: audit initialization failure did not return read_failed: $_audit" >&2
+	fail=1
+fi
+mv "$LOG" "$TMP/log.saved"
+mv "$ETC/users" "$TMP/registry.saved"
+printf 'root:x:0:\n' > "$TMP/group"
+RUN_AS_NOBODY=0
+if ! _audit=$(run_cli audit --json) || [ "$_audit" != '{"events":[]}' ]; then
+	echo "FAIL: uninitialized audit log did not return an empty log: $_audit" >&2
+	fail=1
+fi
+if [ "$(stat_mode "$LOG")" != 750 ] || [ "$(stat_mode "$LOG/audit.log")" != 640 ]; then
+	echo "FAIL: freshly initialized audit paths have the wrong modes" >&2
+	fail=1
+fi
+mv "$LOG/audit.log" "$TMP/audit.empty"
+chmod 0755 "$LOG"
+if ! run_cli audit --json >/dev/null || [ "$(stat_mode "$LOG")" != 750 ]; then
+	echo "FAIL: audit did not tighten an existing directory when initializing its log" >&2
+	fail=1
+fi
+if [ -e "$ETC/users" ] || _list=$(run_cli list --json 2>"$TMP/list-missing.err") || [ "$_list" != '{"ok":false,"error":"read_failed"}' ]; then
+	echo "FAIL: audit masked the missing registry" >&2
+	fail=1
+fi
+
 [ "$fail" -eq 0 ] || exit 1
 echo "read-path tests passed"

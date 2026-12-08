@@ -229,8 +229,7 @@ function finishMutator(res, successMsg, view) {
 		notifyMutatorFailure(res);
 		return;
 	}
-	if (successMsg)
-		ui.addNotification(null, E('p', {}, [ successMsg ]), 'info');
+	ui.addNotification(null, E('p', {}, [ successMsg ]), 'info');
 	return view.refreshView();
 }
 
@@ -792,16 +791,22 @@ return view.extend({
 
 	/* LuCI 24.10 View has no renderContents(); re-run load→render into #view. */
 	refreshView: function() {
-		const self = this;
-		return Promise.resolve(this.load()).then(function(data) {
-			return self.render(data);
-		}).then(function(nodes) {
-			const vp = document.getElementById('view');
-			if (!vp)
-				return;
+		const vp = document.getElementById('view');
+		if (!vp)
+			return Promise.resolve();
+		return Promise.resolve().then(() => this.load()).then(data => {
+			const nodes = this.render(data);
 			dom.content(vp, nodes);
-			if (typeof self.addFooter === 'function')
-				dom.append(vp, self.addFooter());
+			if (typeof this.addFooter === 'function')
+				dom.append(vp, this.addFooter());
+		}).catch(() => {
+			dom.content(vp, E('div', { 'class': 'alert-message error' }, [
+				E('p', {}, _('Unable to refresh User Management.')),
+				E('button', {
+					'class': 'btn cbi-button',
+					'click': ui.createHandlerFn(this, 'handleRefresh')
+				}, _('Refresh'))
+			]));
 		});
 	},
 
@@ -983,7 +988,7 @@ return view.extend({
 					'data-testid': 'usrmanage-set-role-apply',
 					'click': function() {
 						return callSetRole(name, roleSelect.value).then(function(res) {
-							return finishMutator(res, null, self);
+							return finishMutator(res, _('Role updated'), self);
 						}).catch(notifyRequestFailed);
 					}
 				}, _('Apply'))

@@ -107,6 +107,12 @@ for target in usrmanage luci-app-usrmanage; do
 	for source in openwrt-feed/usrmanage openwrt-feed/luci-app-usrmanage; do
 		upstream_cut_refuse_overlapping_out "$OUT_ROOT/$target" "$source"
 	done
+	destination="$OUT_ROOT/$target"
+	if [[ -e "$destination/.git" || -L "$destination/.git" ]] ||
+	   git rev-parse --resolve-git-dir "$destination" >/dev/null 2>&1; then
+		echo "ERROR: destination '${destination}' is a Git repository — refusing replacement." >&2
+		exit 1
+	fi
 done
 
 # Promote verified temp split onto the canonical branch name.
@@ -325,8 +331,8 @@ cut_luci() {
 		echo "  FAIL: feed-path luci.mk include remains in Makefile" >&2
 		fail=1
 	fi
-	if grep -q 'SOURCE_DATE_EPOCH' "$OUT/Makefile"; then
-		echo "  FAIL: SOURCE_DATE_EPOCH block remains in luci-shaped Makefile" >&2
+	if grep -qE '^(ifdef|export)[[:space:]]+SOURCE_DATE_EPOCH([[:space:]]|$)' "$OUT/Makefile"; then
+		echo "  FAIL: SOURCE_DATE_EPOCH export block remains in luci-shaped Makefile" >&2
 		fail=1
 	fi
 	if grep -q 'Wire feed first' "$OUT/Makefile"; then

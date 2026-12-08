@@ -416,6 +416,10 @@ msgstr ""
 msgid "Role"
 msgstr ""
 
+#: htdocs/luci-static/resources/view/system/usrmanage.js:991
+msgid "Role updated"
+msgstr ""
+
 #: htdocs/luci-static/resources/view/system/usrmanage.js:765
 msgid "Save"
 msgstr ""
@@ -468,6 +472,10 @@ msgstr ""
 
 #: htdocs/luci-static/resources/view/system/usrmanage.js:575
 msgid "UID"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/system/usrmanage.js:804
+msgid "Unable to refresh User Management."
 msgstr ""
 
 #: htdocs/luci-static/resources/view/system/usrmanage-health.js:40

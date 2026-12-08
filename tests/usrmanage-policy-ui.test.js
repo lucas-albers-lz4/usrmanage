@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../openwrt-feed/luci-app-us
 String.prototype.format = function(...args) { let i = 0; return this.replace(/%s/g, () => args[i++]); };
 const policy = { preset: 'standard', label: 'Standard', min_length: 10, reject_username: true, require_lower: true, require_upper: true, require_digit: true, require_special: false };
 const base = [{ users: [] }, { events: [] }, { ok: true, checks: [], incomplete: [] }, { preset: 'standard', label: 'Standard' }];
-let reply, notifications = [], permission = true;
+let reply, roleReply, readFails = false, modal, notifications = [], permission = true;
 function E(tag, attrs = {}, children = []) {
  const node = { tag, attrs, children: Array.isArray(children) ? children : [children], value: '', checked: false,
   setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, getAttribute(k) { return this.attrs[k]; },
@@ -22,12 +22,25 @@ function find(node, pred) {
  return null;
 }
 const byId = (root, id) => find(root, n => n.attrs && n.attrs['data-testid'] === id);
-const rpc = { declare: ({ method }) => (...args) => method === 'set_policy' ? Promise.resolve(reply) : Promise.resolve(method === 'get_policy' ? policy : base[['list','audit','doctor','policy'].indexOf(method)]) };
-const ui = { createHandlerFn: () => () => {}, addNotification: (a, node, kind) => notifications.push({ node, kind }) };
+const rpc = { declare: ({ method }) => () => {
+ if (method === 'set_policy') return Promise.resolve(reply);
+ if (method === 'set_role') return Promise.resolve(roleReply);
+ if (method === 'list' && readFails) return Promise.reject(new Error('Read unavailable'));
+ return Promise.resolve(method === 'get_policy' ? policy : base[['list','audit','doctor','policy'].indexOf(method)]);
+} };
+const ui = {
+ createHandlerFn: (target, method) => () => target[method](),
+ addNotification: (a, node, kind) => notifications.push({ node, kind }),
+ showModal: (title, children) => { modal = E('div', {}, children); },
+ hideModal: () => { modal = null; }
+};
 const dom = { content: (node, children) => { node.children = Array.isArray(children) ? children : [children]; } };
 const L = { hasViewPermission: () => permission };
-const view = new Function('view', 'rpc', 'ui', 'dom', 'poll', 'E', 'L', '_', source)({ extend: x => x }, rpc, ui, dom, {}, E, L, s => s);
+const viewRoot = E('div');
+const document = { getElementById: id => id === 'view' ? viewRoot : null };
+const view = new Function('view', 'rpc', 'ui', 'dom', 'poll', 'E', 'L', '_', 'document', source)({ extend: x => x }, rpc, ui, dom, {}, E, L, s => s, document);
 (async () => {
+ const refreshView = view.refreshView;
  let refreshes = 0, refreshed;
  view.refreshView = () => { refreshes++; refreshed = view.render(base.concat([policy])); return Promise.resolve(); };
  const wrap = E('div');
@@ -51,5 +64,33 @@ const view = new Function('view', 'rpc', 'ui', 'dom', 'poll', 'E', 'L', '_', sou
  permission = true;
  root = view.render(base.concat([policy]));
  assert(byId(root, 'usrmanage-add-user')); assert(byId(root, 'usrmanage-configure-policy'));
- console.log('usrmanage policy UI tests passed');
+ view.refreshView = refreshView;
+ await view.refreshView();
+ assert(byId(viewRoot, 'usrmanage-add-user'));
+ roleReply = { ok: true };
+ readFails = true;
+ view.handleSetRole('example', 'readonly');
+ await byId(modal, 'usrmanage-set-role-apply').attrs.click();
+ assert.deepStrictEqual(notifications.map(({ node, kind }) => [node.children[0], kind]), [['Role updated', 'info']]);
+ assert(find(viewRoot, n => n.children.includes('Unable to refresh User Management.')));
+ assert(!byId(viewRoot, 'usrmanage-add-user'));
+ readFails = false;
+ await find(viewRoot, n => n.tag === 'button' && n.children.includes('Refresh')).attrs.click();
+ assert(byId(viewRoot, 'usrmanage-add-user'));
+
+ notifications = [];
+ readFails = true;
+ reply = { ...policy };
+ const retryPolicyWrap = E("div");
+ view.togglePolicyEditor(retryPolicyWrap, policy);
+ await byId(retryPolicyWrap, "usrmanage-policy-save").attrs.click();
+ assert.deepStrictEqual(notifications.map(({ node, kind }) => [node.children[0], kind]), [['Password policy saved', 'info']]);
+ assert(find(viewRoot, n => n.children.includes('Unable to refresh User Management.')));
+
+ notifications = [];
+ roleReply = { ok: false, error: 'last_admin' };
+ view.handleSetRole('example', 'admin');
+ await byId(modal, 'usrmanage-set-role-apply').attrs.click();
+ assert.deepStrictEqual(notifications.map(({ node, kind }) => [node.children[0], kind]), [['Failed: last_admin', 'danger']]);
+ console.log('usrmanage policy and mutation UI tests passed');
 })().catch(err => { console.error(err); process.exitCode = 1; });
