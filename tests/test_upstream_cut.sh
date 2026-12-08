@@ -69,8 +69,32 @@ grep -q 'overlaps source package' "$CUT_WORK/preflight.err" || die "cross-packag
 [[ -f "$CUT_WORK/preflight/usrmanage/sentinel" ]] || die "first target changed before preflight failed"
 ok "cross-package overlap fails before either export"
 
+# Preserve independent checkouts, including bare repos.
+COLLISION="$CUT_WORK/collision"
+mkdir -p "$COLLISION/usrmanage"
+echo prior-cut > "$COLLISION/usrmanage/sentinel"
+git init --quiet "$COLLISION/luci-app-usrmanage"
+echo uncommitted > "$COLLISION/luci-app-usrmanage/sentinel"
+if "$ROOT/scripts/upstream-cut.sh" "$COLLISION" >/dev/null 2>"$CUT_WORK/repository.err"; then
+	die "collision with a separate checkout must refuse"
+fi
+grep -q 'is a Git repository' "$CUT_WORK/repository.err" || die "repository collision diagnostic missing"
+[[ -d "$COLLISION/luci-app-usrmanage/.git" ]] || die "separate Git checkout was removed"
+[[ -f "$COLLISION/luci-app-usrmanage/sentinel" ]] || die "uncommitted file in separate checkout was removed"
+[[ -f "$COLLISION/usrmanage/sentinel" ]] || die "first target changed before repository preflight failed"
+
+git init --quiet --bare "$CUT_WORK/bare/usrmanage"
+if "$ROOT/scripts/upstream-cut.sh" --packages "$CUT_WORK/bare" >/dev/null 2>"$CUT_WORK/bare.err"; then
+	die "collision with a bare repository must refuse"
+fi
+grep -q 'is a Git repository' "$CUT_WORK/bare.err" || die "bare repository collision diagnostic missing"
+ok "repository collisions fail before either export"
+
 echo "== cut both targets =="
 "$ROOT/scripts/upstream-cut.sh" "$CUT_WORK/out" >/dev/null
+
+# Existing generated output remains replaceable.
+"$ROOT/scripts/upstream-cut.sh" --packages "$CUT_WORK/out" >/dev/null
 
 PKG_OUT="$CUT_WORK/out/usrmanage"
 LUCI_OUT="$CUT_WORK/out/luci-app-usrmanage"
