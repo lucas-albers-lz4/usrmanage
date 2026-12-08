@@ -85,6 +85,7 @@ CUT_VER=$("$PKG_OUT/files/usr/sbin/usrmanage" --version)
 ok "packages cut layout"
 
 grep -q '^include ../../luci.mk' "$LUCI_OUT/Makefile" || die "luci.mk not rewritten"
+grep -qx 'define Build/Prepare/luci-app-usrmanage' "$LUCI_OUT/Makefile" || die "LuCI metadata hook missing"
 [[ ! -e "$LUCI_OUT/po/de" ]] || die "po/de still present"
 [[ -f "$LUCI_OUT/htdocs/luci-static/resources/view/system/usrmanage.css" ]] || die "css missing"
 [[ -f "$LUCI_OUT/po/templates/luci-app-usrmanage.pot" ]] || die "pot missing"

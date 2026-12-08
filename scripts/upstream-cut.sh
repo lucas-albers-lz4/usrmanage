@@ -325,8 +325,8 @@ cut_luci() {
 		echo "  FAIL: feed-path luci.mk include remains in Makefile" >&2
 		fail=1
 	fi
-	if grep -q 'SOURCE_DATE_EPOCH' "$OUT/Makefile"; then
-		echo "  FAIL: SOURCE_DATE_EPOCH block remains in luci-shaped Makefile" >&2
+	if grep -qE '^(ifdef|export)[[:space:]]+SOURCE_DATE_EPOCH([[:space:]]|$)' "$OUT/Makefile"; then
+		echo "  FAIL: SOURCE_DATE_EPOCH export block remains in luci-shaped Makefile" >&2
 		fail=1
 	fi
 	if grep -q 'Wire feed first' "$OUT/Makefile"; then
