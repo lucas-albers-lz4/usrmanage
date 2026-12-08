@@ -58,6 +58,8 @@ flowchart TB
 
 Only users listed in the registry are managed. Mutators refuse unmanaged targets. Last-admin protection counts **managed** users currently in `wheel`.
 
+If an add fails, rollback can purge a home created during that attempt. It preserves any home that was present when account creation began, including retained homes that Shadow's `useradd -m` accepts.
+
 ## Removal sequence
 
 1. Policy checks (managed, not last admin, not system)

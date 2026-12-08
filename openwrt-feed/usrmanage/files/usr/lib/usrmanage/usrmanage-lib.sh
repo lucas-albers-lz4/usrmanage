@@ -1438,6 +1438,7 @@ um_delete_account() {
 um_create_user() {
 	_u=$1
 	_role=$2
+	_create_purge_home=${3:-0}
 	if [ "$USRMANAGE_DRY_RUN" = "1" ]; then
 		return 0
 	fi
@@ -1459,13 +1460,13 @@ um_create_user() {
 	fi
 	_uid=$(um_user_uid "$_u") || return 1
 	if [ "$_uid" -lt "$USRMANAGE_UID_FLOOR" ]; then
-		um_delete_account "$_u" 1 || true
+		um_delete_account "$_u" "$_create_purge_home" || true
 		um_err "error: allocated UID ${_uid} below floor ${USRMANAGE_UID_FLOOR}"
 		return 1
 	fi
 	if [ "$_role" = "admin" ]; then
 		um_wheel_add_user "$_u" || {
-			um_delete_account "$_u" 1 || true
+			um_delete_account "$_u" "$_create_purge_home" || true
 			return 1
 		}
 	fi
@@ -1946,9 +1947,9 @@ um_mut_require_exists() {
 }
 
 um_mut_fail() {
-	# um_mut_fail <user> <role> <home> <home_existed> <audit_reason> <die_message>
+	# um_mut_fail <user> <role> <home> <purge_home> <audit_reason> <die_message>
 	# Never rm -rf a pre-existing home.
-	if [ "$4" = "0" ]; then
+	if [ "$4" = "1" ]; then
 		um_home_remove "$3" 2>/dev/null || true
 	fi
 	um_tx_rollback || um_die "error: tx_restore_failed path=$UM_TX_SNAPDIR"
@@ -2030,9 +2031,6 @@ um_mut_add() {
 				;;
 		esac
 	fi
-	_home="${USRMANAGE_HOME_ROOT}/${_name}"
-	_home_existed=0
-	[ -e "$_home" ] && _home_existed=1
 	# Policy gate before account-file mutation (same ordering as um_mut_passwd):
 	# capture once; commit only after um_create_user inside the tx snapshot.
 	if [ -n "$_pfd" ]; then
@@ -2040,21 +2038,26 @@ um_mut_add() {
 	else
 		um_password_capture_prompt "$_name" || um_password_capture_denied "$_name" "$_role"
 	fi
+	_home="${USRMANAGE_HOME_ROOT}/${_name}"
+	_purge_add_home=1
+	if [ -e "$_home" ] || [ -L "$_home" ]; then
+		_purge_add_home=0
+	fi
 	um_tx_begin
 	um_incomplete_set "add:${_name}"
-	um_create_user "$_name" "$_role" || um_mut_fail "$_name" "$_role" "$_home" "$_home_existed" create "error: create_failed"
+	um_create_user "$_name" "$_role" "$_purge_add_home" || um_mut_fail "$_name" "$_role" "$_home" "$_purge_add_home" create "error: create_failed"
 	um_password_commit "$_name" || {
 		_pw_rc=$?
 		if [ "$_pw_rc" = "2" ]; then
-			um_mut_fail "$_name" "$_role" "$_home" "$_home_existed" password_hash_unverified "error: password_hash_unverified"
+			um_mut_fail "$_name" "$_role" "$_home" "$_purge_add_home" password_hash_unverified "error: password_hash_unverified"
 		fi
-		um_mut_fail "$_name" "$_role" "$_home" "$_home_existed" password "error: password_write_failed"
+		um_mut_fail "$_name" "$_role" "$_home" "$_purge_add_home" password "error: password_write_failed"
 	}
-	um_registry_add "$_name" || um_mut_fail "$_name" "$_role" "$_home" "$_home_existed" registry "error: registry_failed"
+	um_registry_add "$_name" || um_mut_fail "$_name" "$_role" "$_home" "$_purge_add_home" registry "error: registry_failed"
 	if [ "$_luci_login" = "1" ] && command -v um_luci_login_enable_user >/dev/null 2>&1; then
 		if ! um_luci_login_enable_user "$_name"; then
 			um_luci_login_remove_owned_best_effort "$_name" 2>/dev/null || true
-			um_mut_fail "$_name" "$_role" "$_home" "$_home_existed" luci_login \
+			um_mut_fail "$_name" "$_role" "$_home" "$_purge_add_home" luci_login \
 				"error: ${UM_LUCI_ERR:-luci_login_failed}"
 		fi
 	fi

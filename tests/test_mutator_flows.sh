@@ -131,6 +131,47 @@ USRMANAGE_DRY_RUN=1
 export PATH="$_oldpath"
 rm -f "$TMP/bin/passwd" "$TMP/bin/chpasswd" "$TMP/bin/flock"
 
+# Preferred useradd can add an account with a retained home. Exercise both
+# failure branches after it succeeds, including the manual cleanup fallback.
+for _failed_step in uid_floor wheel_grant fresh_home; do
+	_fixture_user="home_${_failed_step}"
+	_fixture_home="$USRMANAGE_HOME_ROOT/$_fixture_user"
+	if [ "$_failed_step" != fresh_home ]; then
+		mkdir -p "$_fixture_home"
+		printf 'retained files\n' > "$_fixture_home/notes"
+	fi
+	rm -f "$TMP/rollback-userdel"
+	if (
+		USRMANAGE_DRY_RUN=0
+		um_password_capture_fd() { return 0; }
+		useradd() {
+			_fixture_uid=1100
+			[ "$_failed_step" != uid_floor ] || _fixture_uid=999
+			mkdir -p "$3"
+			printf '%s:x:%s:%s::%s:/bin/ash\n' "$6" "$_fixture_uid" "$_fixture_uid" "$3" >> "$USRMANAGE_PASSWD"
+			printf '%s:!:0:99999:7:::\n' "$6" >> "$USRMANAGE_SHADOW"
+			printf '%s:x:%s:\n' "$6" "$_fixture_uid" >> "$USRMANAGE_GROUP"
+		}
+		userdel() { printf '%s\n' "$1" > "$TMP/rollback-userdel"; return 1; }
+		deluser() { return 1; }
+		um_wheel_add_user() { return 1; }
+		um_with_lock um_mut_add "$_fixture_user" admin 0 0
+	) >"$TMP/add-failure.out" 2>&1; then
+		bad "$_failed_step: add should fail"
+	fi
+	grep -qx 'error: create_failed' "$TMP/add-failure.out" || bad "$_failed_step: add did not reach creation"
+	if [ "$_failed_step" = fresh_home ]; then
+		grep -qx -- '-r' "$TMP/rollback-userdel" || bad "$_failed_step: cleanup skipped purge for the new home"
+		[ ! -e "$_fixture_home" ] || bad "$_failed_step: newly created home was left behind"
+	else
+		grep -qx "$_fixture_user" "$TMP/rollback-userdel" || bad "$_failed_step: cleanup requested a home purge"
+		grep -qx 'retained files' "$_fixture_home/notes" 2>/dev/null || bad "$_failed_step: retained home was removed"
+	fi
+	if um_user_exists "$_fixture_user" || um_is_managed "$_fixture_user"; then
+		bad "$_failed_step: account was not rolled back"
+	fi
+done
+
 if [ "$fail" -ne 0 ]; then
 	echo "test_mutator_flows: FAILED" >&2
 	exit 1
