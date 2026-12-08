@@ -23,8 +23,9 @@ git tag -a v0.1.5 -m "usrmanage 0.1.5"
 git push origin v0.1.5
 ```
 
-5. GitHub Actions `publish-packages` (Environment **`feed-publish`** — configure required
-   reviewers in repo Settings → Environments before the first publish after this change):
+5. GitHub Actions `publish-packages` waits for an authorized reviewer on **`feed-publish`**
+   when the environment is [configured for release approval](github-publish-checklist.md).
+   Verify that gate before publishing. After approval, the workflow:
    - Builds 24.10 / 25.12 × x86-64 + armsr-armv8
    - Reproducible double-build on x86-64
    - Signs and deploys feed to `usrmanage-packages`
