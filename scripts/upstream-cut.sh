@@ -107,6 +107,12 @@ for target in usrmanage luci-app-usrmanage; do
 	for source in openwrt-feed/usrmanage openwrt-feed/luci-app-usrmanage; do
 		upstream_cut_refuse_overlapping_out "$OUT_ROOT/$target" "$source"
 	done
+	destination="$OUT_ROOT/$target"
+	if [[ -e "$destination/.git" || -L "$destination/.git" ]] ||
+	   git rev-parse --resolve-git-dir "$destination" >/dev/null 2>&1; then
+		echo "ERROR: destination '${destination}' is a Git repository — refusing replacement." >&2
+		exit 1
+	fi
 done
 
 # Promote verified temp split onto the canonical branch name.
