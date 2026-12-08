@@ -975,12 +975,20 @@ _mq="$USRMANAGE_ETC/migration-revoke-pending"
 grep -qx luciadd "$_mq" && ok "pending revoke retained" || bad "pending revoke missing"
 [ "$(stat_mode "$_mq")" = 600 ] || bad "pending revoke mode"
 grep -q "option username 'luciadd'" "$USRMANAGE_RPCD_CONFIG" && bad "failed revoke left login" || ok "failed revoke removed owned login"
+_doc=$(um_doctor_checks --json) || true
+printf '%s\n' "$_doc" | grep -Fq '"id":"luci_migration_revoke","ok":false,"severity":"error"' \
+	&& ok "doctor reports pending migration session cleanup" \
+	|| bad "doctor missed pending migration session cleanup"
 : > "$TMP/revoke-retry"
 if (um_session_revoke_user() { printf '%s\n' "$1" >> "$TMP/revoke-retry"; }; um_with_lock um_luci_login_migrate_observer); then
 	grep -qx luciadd "$TMP/revoke-retry" && [ ! -s "$_mq" ] && ok "retry drains pending revoke" || bad "retry missed pending revoke"
 else
 	bad "migration retry failed"
 fi
+_doc=$(um_doctor_checks --json) || true
+printf '%s\n' "$_doc" | grep -Fq '"id":"luci_migration_revoke","ok":true,"severity":"ok"' \
+	&& ok "doctor clears the migration check after a successful retry" \
+	|| bad "doctor did not clear the migration check"
 
 # --- Login matrix (role × luci opt-in) → rpcd state / ACL shape ---
 # Web allow/deny is Playwright e2e; here we pin the state that gates login.

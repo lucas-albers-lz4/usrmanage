@@ -1712,6 +1712,16 @@ ${_sev} ${_id}: ${_msg}"
 		_add_check luci_tampered true "no tampered owned logins"
 	fi
 
+	# A migration can remove the login and still have sessions left to revoke.
+	_pending_revoke="$USRMANAGE_ETC/migration-revoke-pending"
+	if [ -L "$_pending_revoke" ] || { [ -e "$_pending_revoke" ] && { [ ! -f "$_pending_revoke" ] || [ ! -r "$_pending_revoke" ]; }; }; then
+		_add_check luci_migration_revoke false "cannot read the LuCI migration session cleanup queue"
+	elif [ -s "$_pending_revoke" ]; then
+		_add_check luci_migration_revoke false "LuCI migration session cleanup is pending"
+	else
+		_add_check luci_migration_revoke true "no pending LuCI migration session cleanup"
+	fi
+
 	_incomplete=
 	if [ -f "$USRMANAGE_INCOMPLETE" ]; then
 		_inc=$(cat "$USRMANAGE_INCOMPLETE" 2>/dev/null)

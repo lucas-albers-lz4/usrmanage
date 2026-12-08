@@ -71,7 +71,9 @@ Only users listed in the registry are managed. Mutators refuse unmanaged targets
 
 ## Package migrations
 
-Owned LuCI ACL migrations run from `/etc/uci-defaults/` scripts. A nonzero migration status leaves the defaults script for a later retry, but OpenWrt package `default_postinst()` can ignore that status; successful package installation alone does not prove the migration completed. Do not move this work into a package post-install hook to force failure. When investigating a pending upgrade, check whether the relevant script remains under `/etc/uci-defaults/` and inspect `usrmanage doctor` for ACL-state errors.
+Owned LuCI ACL migrations run from scripts in `/etc/uci-defaults/`. OpenWrt keeps a script that exits nonzero for a later retry, even when `default_postinst()` reports successful package installation. Do not move this work into a package post-install hook to force failure.
+
+Run `usrmanage doctor` after an upgrade. A `luci_migration_revoke` error means session cleanup is pending or its queue is inaccessible. Check `usrmanage audit` for `luci_login_migrate_observer` and `luci_login_migrate_revoke` failures. Once rpcd and ubus are healthy, let OpenWrt retry the retained defaults script at boot and run `usrmanage doctor` again.
 
 ## Passwords
 
