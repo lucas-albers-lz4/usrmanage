@@ -165,34 +165,49 @@ um_in_wheel audit && bad "audit still in wheel after del" || ok "del cleared whe
 printf 'ops\n' > "$USRMANAGE_REGISTRY"
 printf 'root:x:0:\nwheel:x:10:ops\n' > "$USRMANAGE_GROUP"
 
-# I5: post-commit registry_del failure must keep incomplete for doctor.
+# I5: a registry error must leave the account and home available for retry.
 printf 'ops\naudit\n' > "$USRMANAGE_REGISTRY"
-printf 'root:x:0:0:root:/root:/bin/ash\nops:x:1002:1002:ops:/home/ops:/bin/ash\naudit:x:1001:1001:audit:/home/audit:/bin/ash\n' > "$USRMANAGE_PASSWD"
+printf 'root:x:0:0:root:/root:/bin/ash\nops:x:1002:1002:ops:/home/ops:/bin/ash\naudit:x:1001:1001:audit:%s/audit-home:/bin/ash\n' "$TMP" > "$USRMANAGE_PASSWD"
 printf 'root:::0:99999:7:::\nops:::0:99999:7:::\naudit:::0:99999:7:::\n' > "$USRMANAGE_SHADOW"
 printf 'root:x:0:\nwheel:x:10:ops,audit\n' > "$USRMANAGE_GROUP"
+mkdir -p "$TMP/audit-home"
+printf 'audit home fixture\n' > "$TMP/audit-home/notes"
 rm -f "$USRMANAGE_INCOMPLETE"
 : > "$USRMANAGE_AUDIT"
-if (
-	grep() {
-		if [ "$1" = -vx ] && [ "$3" = "$USRMANAGE_REGISTRY" ]; then return 2; fi
-		command grep "$@"
-	}
-	um_with_lock um_mut_del audit 0
-) >/dev/null 2>&1; then
+_delete_audit_fixture() (
+	USRMANAGE_DRY_RUN=0
+	um_session_revoke_user() { return 0; }
+	um_lock_account() { return 0; }
+	um_kill_user_procs() { return 0; }
+	gpasswd() { return 1; }
+	userdel() { return 1; }
+	deluser() { return 1; }
+	if [ "${1:-}" = fail_registry ]; then
+		grep() {
+			if [ "$1" = -vx ] && [ "$3" = "$USRMANAGE_REGISTRY" ]; then return 2; fi
+			command grep "$@"
+		}
+	fi
+	um_with_lock um_mut_del audit 1
+)
+if _delete_audit_fixture fail_registry >"$TMP/delete-output" 2>&1; then
 	bad "I5 del should fail when registry_del fails"
 else
 	ok "I5 del fails closed on registry_del"
 fi
-[ -f "$USRMANAGE_INCOMPLETE" ] && grep -qx 'del:audit' "$USRMANAGE_INCOMPLETE" \
-	&& ok "I5 keeps incomplete del:audit" \
-	|| bad "I5 incomplete missing: $(cat "$USRMANAGE_INCOMPLETE" 2>/dev/null || echo none)"
+grep -qx 'error: registry_failed' "$TMP/delete-output" || bad "I5 registry error reason"
+[ ! -e "$USRMANAGE_INCOMPLETE" ] || bad "I5 marked a successfully rolled-back operation incomplete"
 grep -q 'result=fail' "$USRMANAGE_AUDIT" && grep -q 'reason=registry' "$USRMANAGE_AUDIT" \
 	&& ok "I5 registry failure audited" \
 	|| bad "I5 registry audit: $(tail -3 "$USRMANAGE_AUDIT")"
 grep -qx ops "$USRMANAGE_REGISTRY" && grep -qx audit "$USRMANAGE_REGISTRY" || bad "registry lost entries after filter failure"
-rm -f "$USRMANAGE_INCOMPLETE"
-printf 'ops\n' > "$USRMANAGE_REGISTRY"
-printf 'root:x:0:\nwheel:x:10:ops\n' > "$USRMANAGE_GROUP"
+um_user_exists audit && um_in_wheel audit || bad "I5 registry failure changed the account or wheel membership"
+[ -f "$TMP/audit-home/notes" ] || bad "I5 registry failure purged the home"
+_delete_audit_fixture || bad "I5 delete could not be retried after registry failure"
+um_user_exists audit && bad "I5 retry did not remove the account"
+um_is_managed audit && bad "I5 retry did not unregister the account"
+[ ! -e "$TMP/audit-home" ] || bad "I5 successful retry did not purge the home"
+grep -qx ops "$USRMANAGE_REGISTRY" || bad "I5 retry removed the surviving registry entry"
 
 # V3: doctor fails closed when sudoers mode is not 0440.
 printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$USRMANAGE_SUDOERS"

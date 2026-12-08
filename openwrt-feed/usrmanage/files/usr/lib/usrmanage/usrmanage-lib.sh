@@ -2279,18 +2279,14 @@ um_mut_del() {
 			um_mut_fail "$_name" "$_role" "" 0 luci_login_cleanup "error: luci_login_cleanup_failed"
 		fi
 	fi
+	# Check the registry rewrite while the account and any home still exist.
+	# Later failures restore the registry from the same transaction snapshot.
+	um_registry_del "$_name" || um_mut_fail "$_name" "$_role" "" 0 registry "error: registry_failed"
 	um_lock_account "$_name" || um_mut_fail "$_name" "$_role" "" 0 lock "error: lock_failed"
 	um_kill_user_procs "$_name"
 	um_wheel_del_user "$_name" || um_mut_fail "$_name" "$_role" "" 0 wheel_del "error: wheel_del_failed"
 	um_delete_account "$_name" "$_purge" || um_mut_fail "$_name" "$_role" "" 0 delete "error: delete_failed"
-	# Commit before registry_del: purge may have removed the home already, so
-	# EXIT rollback must not recreate passwd/shadow/group without a home.
 	um_tx_commit
-	um_registry_del "$_name" || {
-		# I5: keep incomplete so doctor can see the post-commit registry gap.
-		um_audit fail "$_name" fail registry "$_role"
-		um_die "error: registry_failed"
-	}
 	um_incomplete_clear
 	um_audit remove "$_name" ok "" "$_role"
 	if [ "${JSON_OUT:-0}" = "1" ]; then
