@@ -1868,9 +1868,13 @@ um_cmd_audit() {
 				;;
 		esac
 	done
-	# Avoid chmod/touch side effects on an existing audit file during a read.
+	# The runtime log can be missing after reboot. Initialize only audit state.
 	if [ ! -e "$USRMANAGE_AUDIT" ] && [ ! -L "$USRMANAGE_AUDIT" ]; then
-		um_ensure_dirs
+		(
+			umask 027
+			mkdir -p "$USRMANAGE_AUDIT_DIR" && touch "$USRMANAGE_AUDIT" &&
+				chmod 0750 "$USRMANAGE_AUDIT_DIR"
+		) 2>/dev/null || um_die "error: read_failed"
 	fi
 	um_cli_require_readable "$USRMANAGE_AUDIT"
 	case "$_last" in
