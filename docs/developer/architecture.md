@@ -64,11 +64,11 @@ If an add fails, rollback can purge a home created during that attempt. It prese
 
 1. Policy checks (managed, not last admin, not system)
 2. Revoke LuCI sessions + remove owned rpcd login (fail-closed; inside the tx snapshot)
-3. Lock account
-4. Terminate user processes (best-effort)
-5. Remove from `wheel`
-6. Delete account (`userdel`; home kept unless `--purge-home`)
-7. Registry update
+3. Remove the registry entry inside the transaction
+4. Lock account
+5. Terminate user processes (best-effort)
+6. Remove from `wheel`
+7. Delete account with `userdel` or the manual fallback. Home removal requires `--purge-home`
 8. Audit `remove` / `fail` / `denied`
 
 ## Package migrations
