@@ -38,7 +38,7 @@ flowchart TB
   WebView --> ACL
   WebManage --> ACL
   ACL --> Rpcd --> CLI
-  ShellUser -->|"view only"| CLI
+  ShellUser -->|"protected reads fail"| CLI
   ShellRoot --> CLI
   CLI --> Lock --> Lib
   Lib --> Reg
@@ -49,7 +49,7 @@ flowchart TB
 
 | Role | UNIX | App access |
 |------|------|------------|
-| readonly | UID ≥ 1000, not in `wheel` | View list + audit (LuCI read ACL / non-root CLI) |
+| readonly | UID ≥ 1000, not in `wheel` | View users and audit via the LuCI read ACL when web login is enabled |
 | admin | in `wheel` + sudo | Full manage (LuCI write ACL / root CLI) |
 
 **Admin = full root via sudo** by design (`%wheel ALL=(ALL:ALL) ALL`, no NOPASSWD).
