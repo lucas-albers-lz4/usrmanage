@@ -37,7 +37,7 @@ export USRMANAGE_LIB_DIR
 . "$LIB"
 
 # Keep in sync with Makefile PKG_VERSION (and LuCI APP_VERSION).
-UM_VERSION=0.1.17
+UM_VERSION=0.1.18
 
 usage() {
 	cat <<'EOF'

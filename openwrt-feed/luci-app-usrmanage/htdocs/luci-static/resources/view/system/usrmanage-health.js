@@ -5,7 +5,7 @@
 'require ui';
 
 /* Keep in sync with openwrt-feed/luci-app-usrmanage/Makefile PKG_VERSION */
-const APP_VERSION = '0.1.17';
+const APP_VERSION = '0.1.18';
 
 const callHealth = rpc.declare({
 	object: 'usrmanage',
