@@ -1,9 +1,9 @@
 # Security audit ledger — usrmanage
 
-> **Status:** 40 controls in force · 5 proven in lab · 0 open findings.
-> **Last review:** 2026-12-06 (targeted signing, runtime recovery, and audit controls).
-> **Open findings:** none.
-> **Next step:** Full five-surface pass deferred (LuCI / on-device / CI / release not covered by 2026-09-04 high-yield).
+> **Status:** 40 controls in force · 5 proven in lab.
+> **Last review:** 2026-12-07 (pre-upstream v0.1.18 delta and shippable-surface review).
+> **Open public hardening:** [#236](https://github.com/lucas-albers-lz4/usrmanage/issues/236) (release environment approval).
+> **Next step:** Complete the `feed-publish` credential migration before the next tag. A test workflow dispatch paused for the required reviewer and was canceled before any steps ran. See the pre-upstream coverage table for correctness follow-ups.
 > **How to verify:** `./scripts/smoke-host.sh` (host gates) · `./scripts/qemu-smoke-usrmanage.sh` (lab). Multi-model pass: [`.cursor/skills/security-audit/SKILL.md`](../.cursor/skills/security-audit/SKILL.md).
 
 Record of what was **checked**, **proven**, **fixed**, **accepted**, and **still open** (open items are candidates pending review/fix).
@@ -26,15 +26,15 @@ Every reviewable surface, where it lives, and when it was last looked at. **Upda
 
 | Surface | Where | Last reviewed | Open findings |
 |---------|-------|---------------|---------------|
-| CLI + shared library | `openwrt-feed/usrmanage/files/usr/sbin/usrmanage`, `files/usr/lib/usrmanage/usrmanage-lib.sh`, `usrmanage-luci-login.sh`, `usrmanage-health.sh` | 2026-12-07 (doctor visibility for migration session cleanup, host) | none |
-| rpcd plugin + ACL | `openwrt-feed/luci-app-usrmanage/root/usr/libexec/rpcd/usrmanage`, `root/usr/share/rpcd/acl.d/` | 2026-12-06 (early denial audit, host; S1 body SID lab evidence retained) | none |
-| LuCI view | `openwrt-feed/luci-app-usrmanage/htdocs/luci-static/resources/view/system/usrmanage.js` | 2026-10-11 (#178 static RPC-result contract only; runtime status behavior not verified) | none (XSS / expect convention re-confirmed) |
-| On-device install surface | package Makefiles, `files/etc/` (sudoers, uci-defaults, UCI configuration, registry), luci-app `91-usrmanage-readonly-observer` / `92-usrmanage-diagnostic-rpc`, usrmanage `91-usrmanage-diagnostic-rpc` | 2026-12-07 (migration queue visibility, host; v0.1.18 production acceptance, lab) | none |
-| CI workflows | `.github/workflows/`, `.github/dependabot.yml` | 2026-12-06 (release asset and SDK pin controls, host) | none |
-| Release + signing | `scripts/publish-packages.sh`, `scripts/lib/feed-keys.sh`, `scripts/lib/feed-publish.sh`, `scripts/validate-feed-keys.sh`, `scripts/verify-reproducible-build.sh` | 2026-12-06 (pin reuse, signing isolation and immutable-asset preflight, host; signed publish pending) | none |
-| Build inputs (SDK, feeds) | `scripts/lib/sdk-matrix.sh`, `scripts/feeds.lock/`, `docker-compose.yml` | 2026-12-06 (repeat export, pinned offline APK metadata reader, host; full matrix pending) | none |
-| Operator trust bootstrap | `docs/binary-feed.md`, `packages-repo/README.md`, published feed keys | 2026-08-12 (#117) | none |
-| QEMU lab + e2e | `scripts/qemu-*.sh`, `tests/e2e/`, `playwright.config.js` | 2026-12-06 (runtime overlay on 25.12.0; loopback listener check) | Exact-package evidence pending [#233](https://github.com/lucas-albers-lz4/usrmanage/issues/233) |
+| CLI + shared library | `openwrt-feed/usrmanage/files/usr/sbin/usrmanage`, `files/usr/lib/usrmanage/usrmanage-lib.sh`, `usrmanage-luci-login.sh`, `usrmanage-health.sh` | 2026-12-07 (state integrity, rollback, password handling and migration diagnostics, host) | none |
+| rpcd plugin + ACL | `openwrt-feed/luci-app-usrmanage/root/usr/libexec/rpcd/usrmanage`, `root/usr/share/rpcd/acl.d/` | 2026-12-07 (argument and ACL checks, host; S1 lab evidence retained) | none |
+| LuCI view | `openwrt-feed/luci-app-usrmanage/htdocs/luci-static/resources/view/system/usrmanage.js` | 2026-12-07 (both pinned LuCI RPC implementations with mocked transport, host) | none |
+| On-device install surface | package Makefiles, `files/etc/` (sudoers, uci-defaults, UCI configuration, registry), luci-app `91-usrmanage-readonly-observer` / `92-usrmanage-diagnostic-rpc`, usrmanage `91-usrmanage-diagnostic-rpc` | 2026-12-07 (normal install and upgrade, lab; migration failure diagnostics, host) | none |
+| CI workflows | `.github/workflows/`, `.github/dependabot.yml` | 2026-12-07 (actionlint, CodeQL and pin inspection, host/manual) | [#236](https://github.com/lucas-albers-lz4/usrmanage/issues/236) |
+| Release + signing | `scripts/publish-packages.sh`, `scripts/lib/feed-keys.sh`, `scripts/lib/feed-publish.sh`, `scripts/validate-feed-keys.sh`, `scripts/verify-reproducible-build.sh` | 2026-12-07 (signing isolation and preflight, host; production signed publish, manual/lab) | [#236](https://github.com/lucas-albers-lz4/usrmanage/issues/236) |
+| Build inputs (SDK, feeds) | `scripts/lib/sdk-matrix.sh`, `scripts/feeds.lock/`, `docker-compose.yml` | 2026-12-07 (pin reuse and SDK metadata, host; four v0.1.18 build cells, manual) | none |
+| Operator trust bootstrap | `docs/binary-feed.md`, `packages-repo/README.md`, published feed keys | 2026-12-07 (live key fingerprints and available operator instructions, manual) | — |
+| QEMU lab + e2e | `scripts/qemu-*.sh`, `tests/e2e/`, `playwright.config.js` | 2026-12-07 (production artifacts installed and upgraded on both x86-64 lines, lab) | none |
 
 ## How to re-verify (current gates)
 
@@ -458,6 +458,20 @@ Scope: owned LuCI ACL matrix, CLI/rpcd/UI (drop `--scope` picker), migrate, demo
 During an upgrade with a transient session-revocation failure, the migration can remove the affected login and retain a pending entry. Doctor checks the queue directly so the operator can see that cleanup is pending even when the login is gone.
 
 **Proof class.** Host coverage checks the error and verifies that the check clears after a simulated retry. [#233](https://github.com/lucas-albers-lz4/usrmanage/issues/233) records successful cleanup during live v0.1.18 upgrades on both supported OpenWrt lines.
+
+### 2026-12-07 — Pre-upstream review of v0.1.18
+
+Review head `4b58f5d89c350464fa401b0f6a6b01dc2e025aae` was both `origin/main` and the peeled `v0.1.18` tag. `v0.1.17` at `94d8c899799d57f323f38ffab02405b6460e17f8` was a [failed publish](https://github.com/lucas-albers-lz4/usrmanage/actions/runs/38311982995) and serves as a Git history boundary. [#233](https://github.com/lucas-albers-lz4/usrmanage/issues/233) records release acceptance. [#213](https://github.com/lucas-albers-lz4/usrmanage/issues/213) keeps the packages-first upstream order and the monorepo as the canonical source.
+
+| Range | Surfaces | Verification and non-findings | Action or gap |
+|-------|----------|-------------------------------|---------------|
+| `v0.1.16..v0.1.17` | Account-file transactions, password policy, protected CLI reads, LuCI replies and health, QEMU setup, SDK matrix and artifact validation | `host` · Read-through of both call paths and the current host smoke covering policy, group, audit, LuCI contracts, QEMU fixtures, and build fault checks. Protected reads still fail on unreadable inputs. | Current follow-ups below. The failed tag supplied no release-install evidence. |
+| `v0.1.17..v0.1.18` | Registry/group/policy fixes, rpcd early denials, migration queue, LuCI policy replies, pinned signing and asset verification, upstream cut | `host/manual` · Reconciled #216–#228 with merged #229–#232 and #234. GitHub CodeQL alert 2 remains fixed. Secret paths are ignored and untracked. Release actions are SHA-pinned and signing containers use offline digest pins. `lab` · #233 verifies the exact packages and session cleanup on normal upgrades. | [#235](https://github.com/lucas-albers-lz4/usrmanage/issues/235) refresh output, [#237](https://github.com/lucas-albers-lz4/usrmanage/issues/237) cut output protection, and [#241](https://github.com/lucas-albers-lz4/usrmanage/issues/241) migration diagnostic. A simulated cleanup fault supplies host proof for #241. |
+| `v0.1.18..origin/main` | Commits after release | `manual` · Empty range at the review head. | None. |
+| Current CLI, rpcd, and device setup | Validators, password fd, read ACLs, role locks, account rollback, sudoers, conffiles, migrations and recovery | `host` · Host smoke and focused fixtures. `lab` · Exact v0.1.18 lab and feed acceptance retained from #233 for both supported lines. | [#244](https://github.com/lucas-albers-lz4/usrmanage/issues/244) retained home, [#246](https://github.com/lucas-albers-lz4/usrmanage/issues/246) audit read, and [#249](https://github.com/lucas-albers-lz4/usrmanage/issues/249) delete recovery. The policy fixture now verifies the saved Strict floor with an input that passed the factory floor. Host fault tests do not extend proof to live failure recovery. |
+| Current LuCI and upstream cut | Main and health views, RPC reply handling, policy ACL hints, generated cuts | `host/manual` · Both pinned upstream `rpc.js` implementations preserve object replies and reject nonzero status under mocked transport. Current mutators reject empty replies. Markup uses LuCI's DOM helpers. The cut layout and scanner parity passed host smoke. `lab` · Chromium on both supported guests verified a real successful role write, a failed refresh, and a read-only retry that showed the saved role. | [#235](https://github.com/lucas-albers-lz4/usrmanage/issues/235), [#237](https://github.com/lucas-albers-lz4/usrmanage/issues/237). Translation packages and upstream submissions were outside the review. |
+| Current CI, build, release and operator setup | GitHub environment, signing, SDK pins, release artifact preflight, Pages and documented key fingerprints | `manual/host` · Live public-key fingerprints match. All four live package hashes agree with the Pages manifest and GitHub assets. Workflow checks passed and the release job completed. `lab` · #233 traces install and upgrade on OpenWrt 24.10.8 and 25.12.5 to the signed production packages. | [#236](https://github.com/lucas-albers-lz4/usrmanage/issues/236) requires environment configuration. [#240](https://github.com/lucas-albers-lz4/usrmanage/issues/240) tracks cross-checkout LuCI archive metadata. The candidate reproduced each archive under two source metadata variants and passed local package install and smoke on both supported guests. |
+| Current lab tools | Image checksum/decompression, loopback binds, guest fixtures, installed-version checks | `host` · Smoke contracts and input validation. `lab` · Repeated guest fixtures in #232 and exact package acceptance in #233. | Existing evidence covers normal supported-version flows. The combined runtime patches also passed QEMU smoke on both supported guests as overlays. |
 
 ## Review procedure
 

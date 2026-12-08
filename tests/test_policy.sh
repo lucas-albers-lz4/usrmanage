@@ -156,24 +156,28 @@ um_policy_set_fields custom 14 1 1 1 1 0 || bad "set_fields custom"
 [ "$UM_POL_PRESET" = "custom" ] && ok "custom detects as custom" || bad "custom got $UM_POL_PRESET"
 [ "$UM_POL_MIN_LENGTH" = "14" ] && ok "custom min_length 14" || bad "custom min=$UM_POL_MIN_LENGTH"
 
-# Password gate under strict
+# Save Strict first because the fd path reloads the persisted policy. The
+# first fixture meets the OpenWrt floor and all Strict rules except length.
 um_policy_apply_preset_values strict
-printf 'Short1!\n' > "$TMP/pol_in"
+um_with_lock um_policy_save || bad "save strict before password checks"
+printf '%s%s%s\n' 'Test' '8' '!word' > "$TMP/pol_in"
 if um_password_capture_fd ops 3 3<"$TMP/pol_in" 2>"$TMP/pol.err"; then
-	bad "strict should reject Short1!"
+	bad "strict accepted a password above the OpenWrt floor but below its own"
 else
-	ok "strict rejects short password"
+	ok "strict enforces the saved minimum length"
 fi
 [ "${UM_POL_FAIL_REASON:-}" = "min_length" ] \
 	&& ok "strict fail reason token: min_length" \
 	|| bad "strict fail reason: want min_length, got '${UM_POL_FAIL_REASON:-}'"
 
-printf 'StrictPass12!\n' > "$TMP/pol2_in"
+printf '%s%s%s\n' 'TestInput' '12' '!' > "$TMP/pol2_in"
 if um_password_capture_fd ops 3 3<"$TMP/pol2_in" 2>"$TMP/pol2.err"; then
 	ok "strict accepts matching password"
 else
 	bad "strict rejected good password: reason=${UM_POL_FAIL_REASON:-} $(cat "$TMP/pol2.err")"
 fi
+um_policy_apply_preset_values openwrt
+um_with_lock um_policy_save || bad "restore OpenWrt after password checks"
 
 # An unterminated second record must not be discarded by read's EOF status.
 printf 'StrictPass12!\ntail' > "$TMP/pol_extra"
