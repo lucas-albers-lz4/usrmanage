@@ -84,11 +84,10 @@ WAN/LAN `up` is boolean. Do **not** return WAN public IP in v1 (can identify the
 
 | Session | Menus |
 |---------|--------|
-| readonly owned | **System → Device health** + view-only User Management (list/show/audit/doctor, no mutators). Status/Network diagnostic menus (Overview, Routing, Realtime, Interfaces, Diagnostics). |
-| admin owned (app) | User Management only (today). |
+| readonly owned | **System → Device health** + view-only User Management (list/audit/doctor/policy summary). Status/Network diagnostic menus (Overview, Routing, Realtime, Interfaces, Diagnostics). |
 | admin owned (full) | Full LuCI menu (`*` ACL). User Management remains. |
 
-Readonly **CLI** (`usrmanage list` as non-root) stays view-only for accounts; that is SSH, not the web observer story.
+Protected CLI account and audit reads require privileged access to their state files. A readonly LuCI session uses the separate rpcd read ACL.
 
 Menu hide is cosmetic. ACL split is **mandatory**:
 
