@@ -26,10 +26,10 @@ Every reviewable surface, where it lives, and when it was last looked at. **Upda
 
 | Surface | Where | Last reviewed | Open findings |
 |---------|-------|---------------|---------------|
-| CLI + shared library | `openwrt-feed/usrmanage/files/usr/sbin/usrmanage`, `files/usr/lib/usrmanage/usrmanage-lib.sh`, `usrmanage-luci-login.sh`, `usrmanage-health.sh` | 2026-12-06 (#218–#221 integrity controls and password input/recovery, host) | none |
+| CLI + shared library | `openwrt-feed/usrmanage/files/usr/sbin/usrmanage`, `files/usr/lib/usrmanage/usrmanage-lib.sh`, `usrmanage-luci-login.sh`, `usrmanage-health.sh` | 2026-12-07 (doctor visibility for migration session cleanup, host) | none |
 | rpcd plugin + ACL | `openwrt-feed/luci-app-usrmanage/root/usr/libexec/rpcd/usrmanage`, `root/usr/share/rpcd/acl.d/` | 2026-12-06 (early denial audit, host; S1 body SID lab evidence retained) | none |
 | LuCI view | `openwrt-feed/luci-app-usrmanage/htdocs/luci-static/resources/view/system/usrmanage.js` | 2026-10-11 (#178 static RPC-result contract only; runtime status behavior not verified) | none (XSS / expect convention re-confirmed) |
-| On-device install surface | package Makefiles, `files/etc/` (sudoers, uci-defaults, UCI configuration, registry), luci-app `91-usrmanage-readonly-observer` / `92-usrmanage-diagnostic-rpc`, usrmanage `91-usrmanage-diagnostic-rpc` | 2026-12-06 (migration retry, host) | Device acceptance pending [#233](https://github.com/lucas-albers-lz4/usrmanage/issues/233) |
+| On-device install surface | package Makefiles, `files/etc/` (sudoers, uci-defaults, UCI configuration, registry), luci-app `91-usrmanage-readonly-observer` / `92-usrmanage-diagnostic-rpc`, usrmanage `91-usrmanage-diagnostic-rpc` | 2026-12-07 (migration queue visibility, host; v0.1.18 production acceptance, lab) | none |
 | CI workflows | `.github/workflows/`, `.github/dependabot.yml` | 2026-12-06 (release asset and SDK pin controls, host) | none |
 | Release + signing | `scripts/publish-packages.sh`, `scripts/lib/feed-keys.sh`, `scripts/lib/feed-publish.sh`, `scripts/validate-feed-keys.sh`, `scripts/verify-reproducible-build.sh` | 2026-12-06 (pin reuse, signing isolation and immutable-asset preflight, host; signed publish pending) | none |
 | Build inputs (SDK, feeds) | `scripts/lib/sdk-matrix.sh`, `scripts/feeds.lock/`, `docker-compose.yml` | 2026-12-06 (repeat export, pinned offline APK metadata reader, host; full matrix pending) | none |
@@ -104,7 +104,7 @@ Living reference, not a snapshot of one review. A new mutator, rpcd method, file
 | Adopt foreign / tampered `luci-app-acl` login | Ownership conjunction (`usrmanage=1` + `$p$user` + managed registry) with fail-closed parser for non-canonical UCI | host | `tests/test_luci_login.sh` |
 | Login section written in a libuci-valid form the awk parser cannot see | Fail-closed `um_rpcd_config_parsable` refuses indented, abbreviated, quoted-type sections, quoted option/list keys, and trailing `#` on option/list lines ([#108](https://github.com/lucas-albers-lz4/usrmanage/issues/108) / [#118](https://github.com/lucas-albers-lz4/usrmanage/issues/118) L8/L9) | host | `tests/test_luci_login.sh` (indented / abbreviated / quoted / quoted_keys / trailing_comment) |
 | `/etc/config/rpcd` mode preserved on rewrite / rollback | Publish fresh files at `0600` through the atomic replace path and preserve the destination mode when updating. `um_tx_restore_one` restores rpcd at `0600`. | host | `tests/test_luci_login.sh` (first create, enable/disable/reset and forced rollback) |
-| Upgrade migration session cleanup is retryable | Keep pending cleanup in a private, durable queue under the operation lock and remove work after confirmed revocation. | host | `tests/test_luci_login.sh` (mocked retry); device acceptance tracked in [#233](https://github.com/lucas-albers-lz4/usrmanage/issues/233) |
+| Upgrade migration session cleanup is retryable | Keep pending cleanup in a private, durable queue under the operation lock and remove work after confirmed revocation. Doctor reports pending work or an inaccessible queue as an error. | host + lab | `tests/test_luci_login.sh` (simulated revocation failure, queue visibility, successful retry); [#233](https://github.com/lucas-albers-lz4/usrmanage/issues/233) (live v0.1.18 upgrade and session cleanup on both supported lines) |
 | Live session keeps old ACLs after disable / role / del / passwd | `um_session_revoke_user` destroys matching ubus SIDs (`@.values.username` then `@.data.username`). SID list is **field-anchored** on `"ubus_rpc_session"` (greedy 32-hex extract matched ACL payload noise → `session_revoke_unavailable`). Concurrent `session.login` during revoke remains an **accepted residual** (I3) | lab | `scripts/qemu-smoke-usrmanage.sh` (issue #95) · `tests/test_luci_login.sh` (SID extract) — host DRY_RUN skips ubus and is **not** proof |
 | Same-role / ACL-repair `set-role` leaves elevated live sessions | After `um_luci_login_sync_acls` in set-role (including same-role), `_um_set_role_revoke` runs fail-closed | host | `tests/test_luci_login.sh` (behavioral same-role mock) |
 | `set-luci-login` multi-index rewrite crash window | Resolved — `um_mut_set_luci_login` uses `um_tx_*` for enable/disable/reset ([#106](https://github.com/lucas-albers-lz4/usrmanage/issues/106) / [PR #114](https://github.com/lucas-albers-lz4/usrmanage/pull/114)) | host | `tests/test_luci_login.sh` (L2 tx asserts) |
@@ -452,6 +452,12 @@ Scope: owned LuCI ACL matrix, CLI/rpcd/UI (drop `--scope` picker), migrate, demo
 ### 2026-09-04 — Dated QEMU lab (S1)
 
 **Result.** `./scripts/qemu-smoke-usrmanage.sh` PASS on OpenWrt 24.10.5 x86_64 (packages 0.1.15 + overlayed post-#171 rpcd plugin). S1 asserts green; harness hardened for BusyBox (no `adduser`) and stale `/home/umobs` after `del`.
+
+### 2026-12-07 — Doctor reports pending LuCI migration cleanup
+
+During an upgrade with a transient session-revocation failure, the migration can remove the affected login and retain a pending entry. Doctor checks the queue directly so the operator can see that cleanup is pending even when the login is gone.
+
+**Proof class.** Host coverage checks the error and verifies that the check clears after a simulated retry. [#233](https://github.com/lucas-albers-lz4/usrmanage/issues/233) records successful cleanup during live v0.1.18 upgrades on both supported OpenWrt lines.
 
 ## Review procedure
 
